@@ -1,13 +1,26 @@
 """Полная партия ботов через настоящий сервер, с обрывом связи и проверкой утечек."""
 
-import json
+import asyncio
 import random
 
 import pytest
 
-from tests.client import make_room
+from tests.client import Client, make_room
 
 pytestmark = pytest.mark.usefixtures("pool")
+
+
+@pytest.fixture(autouse=True)
+def patient_bots(monkeypatch):
+    """Боты нажимают быстрее людей и упираются в ограничение частоты: ждут и повторяют."""
+    plain = Client.act
+
+    async def act(self, action, **fields):
+        while (answer := await plain(self, action, **fields)) == "too_fast":
+            await asyncio.sleep(0.5)
+        return answer
+
+    monkeypatch.setattr(Client, "act", act)
 
 
 async def sync(clients, step):
@@ -16,23 +29,83 @@ async def sync(clients, step):
             await client.until(lambda s: s["game"] and s["game"]["step"] >= step)
 
 
+def allowed_now(client):
+    """Что игроку можно знать: своё, вскрытое, подсмотренное."""
+    game = client.state["game"]
+    ids = {card["id"] for cards in game["characters"].values() for card in cards.values() if card}
+    ids |= {p["id"] for p in game["powers"]} | {n["id"] for n in game["notes"]} | {e["card"] for e in game["log"]}
+    return ids
+
+
+def check_wire(clients, known):
+    """Ни один кадр не содержит id чужой закрытой карты или чужой неиспользованной спецкарты."""
+    hidden = {}
+    for owner in clients:
+        game = owner.state["game"]
+        for card in game["characters"][owner.id].values():
+            if card["id"] and not card["open"]:
+                hidden[card["id"]] = owner.id
+        for power in game["powers"]:
+            if power["source"] == "special" and not power["spent"]:
+                hidden[power["id"]] = owner.id
+    for client in clients:
+        known[client.id] |= allowed_now(client)
+        secret = [i for i, owner in hidden.items() if owner != client.id and i not in known[client.id]]
+        for frame in client.frames:
+            assert not [i for i in secret if f'"{i}"' in frame]
+        client.frames.clear()
+
+
+async def use_powers(rng, clients, used):
+    """Каждый с шансом применяет что-нибудь доступное. Все ждут, пока разойдётся новость."""
+    for client in rng.sample(clients, len(clients)):
+        game = client.state["game"]
+        ready = [p for p in game["powers"] if not p["blocked"]]
+        if not ready or rng.random() < 0.4:
+            continue
+        power, before = rng.choice(ready), len(game["log"])
+        body = {"card": power["id"]}
+        if power["targets"] is not None:
+            body["target"] = rng.choice(power["targets"])
+        if power["categories"] is not None:
+            choice = power["categories"]
+            if power["kind"] in ("peek", "force"):
+                shown = game["characters"][body["target"]]
+                choice = [c for c in choice if not (shown[c] and shown[c]["open"])]
+            body["category"] = rng.choice(choice)
+        if power["rooms"] is not None:
+            body["room"] = rng.choice(power["rooms"])
+        assert await client.act("use", **body) == "ok", power
+        if power["kind"] == "trade":
+            partner = next(c for c in clients if c.id == body["target"])
+            if not partner.state["game"]["offer"]:
+                await partner.until(lambda s: s["game"]["offer"])
+            assert await partner.act("answer_offer", accept=True) == "ok"
+        used.add(power["kind"])
+        for other in clients:
+            if len(other.state["game"]["log"]) <= before:
+                await other.until(lambda s: len(s["game"]["log"]) > before)
+        if power["kind"] == "revote":
+            return
+
+
 @pytest.mark.parametrize("count, first_vote", [(4, False), (12, True), (12, False)])
 async def test_full_game_over_websocket(run_server, count, first_vote):
     rng = random.Random(count)
     clients = await make_room(run_server(), count)
     by_id = {c.id: c for c in clients}
+    known = {c.id: set() for c in clients}
     host = clients[0]
     assert await host.act("set_settings", settings={**host.state["settings"], "humor": "all"}) == "ok"
     assert await host.act("start") == "ok"
-    # Что кому выпало: сверяем с тем, что реально прошло по сети
     await sync(clients, 0)
-    hands = {c.id: dict(c.state["game"]["characters"][c.id]) for c in clients}
     assert await clients[1].act("next", step=0) == "host_only"
-    dropped = False
+    dropped, used = False, set()
 
     while host.state["phase"] != "final":
         game = host.state["game"]
         await sync(clients, game["step"])
+        check_wire(clients, known)
         if game["stage"] == "reveal":
             speaker = by_id[game["turns"][0]]
             await speaker.until(lambda s: True) if speaker.state["game"]["turns"] != game["turns"] else None
@@ -42,45 +115,30 @@ async def test_full_game_over_websocket(run_server, count, first_vote):
             assert await speaker.act("end_turn") == "ok"
         elif game["stage"] == "vote":
             vote = game["vote"]
-            alive = [p for p in by_id if p not in game["exiled"]]
             if not dropped:
                 dropped = True
                 clients[-1].ws.transport.abort()
                 await clients[-1].open()
-            for voter in alive:
+            for voter in vote["voters"]:
                 if vote["kind"] == "poll":
                     choice = "yes" if first_vote else "no"
                 else:
                     choice = rng.choice([c for c in vote["candidates"] if c != voter])
                 assert await by_id[voter].act("ballot", choice=choice, step=game["step"]) == "ok"
         else:
-            assert await host.act("next", step=game["step"]) == "ok"
+            if game["stage"]:
+                await use_powers(rng, clients, used)
+            if host.state["game"]["step"] == game["step"]:
+                assert await host.act("next", step=game["step"]) == "ok"
         if host.state["game"]["step"] <= game["step"]:
             await sync([host], game["step"] + 1)
-        if host.state["phase"] != "final":
-            check_wire(clients, hands, host.state["game"])
 
     await sync(clients, host.state["game"]["step"])
     final = host.state["game"]
-    assert len(final["exiled"]) == count - count // 2
+    assert len(final["exiled"]) == count - host.state["capacity"]
+    assert any(e["source"] == "event" for e in final["log"]) and used
     for client in clients:
         assert client.state["phase"] == "final"
-        for player_id, hand in hands.items():
-            shown = client.state["game"]["characters"][player_id]
-            assert {k: v["id"] for k, v in shown.items()} == {k: v["id"] for k, v in hand.items()}
-
-
-def check_wire(clients, hands, game):
-    """Ни один кадр не содержит id чужой карты, которая сейчас закрыта."""
-    closed = {
-        hand[category]["id"]: owner
-        for owner, hand in hands.items()
-        for category, card in game["characters"][owner].items()
-        if (card is None or not card["open"]) and hand[category]["id"]
-    }
-    for client in clients:
-        for frame in client.frames:
-            message = json.loads(frame)
-            if message["type"] == "cards":
-                assert all(closed.get(card_id, client.id) == client.id for card_id in message["cards"])
-        client.frames.clear()
+        for owner in clients:
+            mine = owner.state["game"]["characters"][owner.id]
+            assert client.state["game"]["characters"][owner.id] == mine, "в финале все карты у всех"

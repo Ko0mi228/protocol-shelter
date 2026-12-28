@@ -18,6 +18,7 @@ from .content import Content
 from .rules import lobby, setup
 from .rules.errors import GameError
 from .rules.play import Play
+from .rules.powers import Powers
 from .rules.state import Player, Room
 from .store import RoomStore, StoreUnavailable
 from .view import card_text, view_for, visible_ids
@@ -111,7 +112,7 @@ class LiveRoom:
         )
 
     def view(self, player_id: str) -> dict:
-        return view_for(self.room, player_id, self.online(), self.host_gone(), time.time())
+        return view_for(self.room, player_id, self.online(), self.host_gone(), time.time(), self.content)
 
     def broadcast(self) -> None:
         for connection in self.connections:
@@ -286,21 +287,30 @@ class RoomManager:
             case "set_settings":
                 lobby.set_settings(room, actor, message.get("settings"))
             case "kick" if room.game:
-                Play(room, time.time()).kick(actor, message.get("player"))
+                Play(room, time.time(), self._content).kick(actor, message.get("player"))
             case "kick":
                 lobby.kick(room, actor, message.get("player"))
             case "next":
-                Play(room, time.time()).next(actor, message.get("step"))
+                Play(room, time.time(), self._content).next(actor, message.get("step"))
             case "reveal":
-                Play(room, time.time()).reveal(actor, message.get("category"))
+                Play(room, time.time(), self._content).reveal(actor, message.get("category"))
             case "end_turn":
-                Play(room, time.time()).end_turn(actor)
+                Play(room, time.time(), self._content).end_turn(actor)
             case "ballot":
-                Play(room, time.time()).ballot(actor, message.get("choice"), message.get("step"))
+                Play(room, time.time(), self._content).ballot(actor, message.get("choice"), message.get("step"))
+            case "use":
+                Powers(Play(room, time.time(), self._content)).use(
+                    actor, message.get("card"), message.get("target"),
+                    message.get("category"), message.get("room"),
+                )
+            case "answer_offer":
+                Powers(Play(room, time.time(), self._content)).answer_offer(actor, message.get("accept"))
+            case "outside":
+                Powers(Play(room, time.time(), self._content)).outside(actor, message.get("mood"))
             case "timer":
-                Play(room, time.time()).timer(actor, message.get("command"))
+                Play(room, time.time(), self._content).timer(actor, message.get("command"))
             case "undo":
-                Play(room, time.time()).undo(actor)
+                Play(room, time.time(), self._content).undo(actor)
             case "transfer_host":
                 lobby.transfer_host(room, actor, message.get("player"))
                 live.watch_host()

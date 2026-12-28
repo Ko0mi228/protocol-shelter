@@ -1,0 +1,450 @@
+"""Спецкарты, способности профессий и события. Все три источника используют одни эффекты."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from ..content import CATEGORIES, Card, Effect
+from .errors import GameError
+from .generator import card_value, fits, pick, pool
+from .rng import Stream, derive
+from .state import CardState, LogEntry, Note, Offer
+
+if TYPE_CHECKING:
+    from .play import Play
+
+# Обычно действуют до голосования. Эти можно применить и после его итога
+LATE = {"revive", "capacity"}
+# Биология не меняется: от неё зависят возраст, стаж и беременность
+CHANGEABLE = tuple(c for c in CATEGORIES if c != "biology")
+SECRET_KINDS = {"peek", "forecast"}
+SEVERITY = ("remission", "light", "medium", "severe")
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    kind: str  # special | ability
+    effect: Effect
+
+
+class Powers:
+    def __init__(self, play: Play):
+        self.play, self.room, self.game, self.content = play, play.room, play.game, play.content
+
+    # --- что есть у игрока и можно ли это применить ---
+
+    def sources(self, actor: str) -> list[Source]:
+        cards = self.content.cards
+        result = [
+            Source(i, "special", cards[i].effect) for i in self.game.specials.get(actor, []) if i in cards
+        ]
+        job = cards.get(self._state(actor, "profession").id)
+        if job and job.power:
+            result.append(Source(job.id, "ability", job.power))
+        return result
+
+    def _state(self, player: str, category: str) -> CardState:
+        return self.game.characters[player].cards[category]
+
+    def _card(self, player: str, category: str) -> Card | None:
+        return self.content.cards.get(self._state(player, category).id)
+
+    def revotable(self) -> str | None:
+        """Кого изгнали только что, если результат ещё можно отменить."""
+        last = self.game.results[-1] if self.game.results else None
+        if self.game.stage != "result" or not last or last.kind != "exile" or last.cancelled:
+            return None
+        return last.exiled if last.exiled in self.game.exiled else None
+
+    def blocked(self, actor: str, source: Source) -> str | None:
+        """Код причины, почему применить нельзя, либо None."""
+        game, effect = self.game, source.effect
+        if source.id in game.spent:
+            return "already_used"
+        if self.room.phase != "round":
+            return "not_now"
+        if source.kind == "ability" and not self._state(actor, "profession").open:
+            return "profession_closed"
+        alive = game.alive()
+        if effect.kind == "revote":
+            # Юрист может отменить и собственное изгнание
+            loser = self.revotable()
+            return None if loser and (actor in alive or actor == loser) else "only_after_vote"
+        if actor not in alive:
+            return "exiled_cannot_act"
+        stages = ("reveal", "discussion", "result") if effect.kind in LATE else ("reveal", "discussion")
+        if game.stage not in stages:
+            return "not_now"
+        match effect.kind:
+            case "bonus":
+                if not self._has_open_tag(actor, effect.tag):
+                    return "condition_not_met"
+                if effect.reward == "shield" and not self._can_shield(actor):
+                    return "no_target"
+            case "capacity":
+                if not 1 <= game.capacity + effect.amount <= len(alive):
+                    return "capacity_limit"
+            case "repair" if not game.world.broken_rooms:
+                return "nothing_broken"
+            case "break" if not game.world.rooms:
+                return "no_target"
+            case "secret" if game.world.secret_open:
+                return "secret_known"
+            case "forecast" if not self.room.settings.events:
+                return "events_off"
+            case "trade" if game.offer or game.offer_refused_in == game.round:
+                return "offer_wait"
+        if effect.who and not self.targets(actor, effect):
+            return "no_target"
+        return None
+
+    def _has_open_tag(self, player: str, tag: str) -> bool:
+        cards = self.game.characters[player].cards.values()
+        return any(
+            c.open and c.id in self.content.cards and tag in self.content.cards[c.id].tags for c in cards
+        )
+
+    def _can_shield(self, target: str) -> bool:
+        left = [p for p in self.game.alive() if p not in self.game.shields and p != target]
+        return target not in self.game.shields and len(left) >= 2
+
+    def targets(self, actor: str, effect: Effect) -> list[str]:
+        """Кого можно выбрать. Список видит игрок, поэтому он строится только на открытом."""
+        game = self.game
+        if effect.who == "exiled":
+            return list(game.exiled)
+        if effect.who == "self":
+            people = [actor]
+        else:
+            people = [p for p in game.order if p in game.alive() and (effect.who == "any" or p != actor)]
+
+        def suits(player: str) -> bool:
+            match effect.kind:
+                case "peek" | "force":
+                    closed = self.play.closed(player)
+                    return effect.category in closed if effect.category else bool(closed)
+                case "shield":
+                    return self._can_shield(player)
+                case "silence":
+                    voters = [p for p in game.alive() if p not in game.muted and p != player]
+                    return player not in game.muted and len(voters) >= 2
+                case "heal" | "heal_any":
+                    state, card = self._state(player, "health"), self._card(player, "health")
+                    return bool(
+                        state.open and card and card.curable and state.value.get("level") != "cured"
+                        and effect.system in (None, card.system)
+                    )
+                case "calm":
+                    state = self._state(player, "phobia")
+                    return state.open and state.value.get("level") != "overcome"
+            return True
+
+        return [p for p in people if suits(p)]
+
+    def options(self, actor: str, source: Source) -> dict:
+        """Что игроку нужно выбрать. None = выбирать не нужно."""
+        effect = source.effect
+        choose_target = effect.who in ("other", "any", "exiled")
+        categories = None
+        if effect.kind in ("swap", "replace", "peek", "force") and effect.category is None:
+            categories = list(CATEGORIES if effect.kind in ("peek", "force") else CHANGEABLE)
+        rooms = {"repair": self.game.world.broken_rooms, "break": self.game.world.rooms}.get(effect.kind)
+        return {
+            "targets": self.targets(actor, effect) if choose_target else None,
+            "categories": categories,
+            "rooms": rooms,
+        }
+
+    # --- применение ---
+
+    def use(self, actor: str, source_id: object, target: object, category: object, room: object) -> None:
+        source = next((s for s in self.sources(actor) if s.id == source_id), None)
+        if source is None:
+            raise GameError("no_such_card")
+        if reason := self.blocked(actor, source):
+            raise GameError(reason)
+        effect, options = source.effect, self.options(actor, source)
+        if options["targets"] is None:
+            target = actor if effect.who == "self" else None
+        elif target not in options["targets"]:
+            raise GameError("bad_target")
+        if options["categories"] is None:
+            category = effect.category
+        elif category not in options["categories"]:
+            raise GameError("bad_target")
+        if options["rooms"] is None:
+            room = None
+        elif room not in options["rooms"]:
+            raise GameError("bad_target")
+        if effect.kind in ("peek", "force") and category not in self.play.closed(target):
+            raise GameError("bad_target")
+
+        if effect.kind == "trade":
+            # Потратится, только если второй игрок согласится
+            self.game.offer = Offer(sender=actor, target=target)
+            return
+        if effect.kind in SECRET_KINDS:
+            self.game.spent_secretly.append(source.id)
+        else:
+            self.play._checkpoint("power", actor)
+        self.game.spent.append(source.id)
+        entry = LogEntry(
+            round=self.game.round, stage=self.game.stage, source=source.kind, card=source.id, player=actor, outcome=effect.kind,
+            target=target, category=None if effect.kind == "peek" else category, room=room,
+        )
+        self._apply(effect, entry, actor, target, category, room)
+        self.game.log.append(entry)
+
+    def _apply(
+        self, effect: Effect, entry: LogEntry, actor: str | None, target: str | None,
+        category: str | None, room: str | None,
+    ) -> None:
+        game, world = self.game, self.game.world
+        match effect.kind:
+            case "swap":
+                self._swap(actor, target, category)
+            case "replace":
+                self._replace(target, category)
+            case "peek":
+                state = self._state(target, category)
+                self._note(actor, id=state.id, player=target, category=category, value=dict(state.value))
+            case "force":
+                self._state(target, category).open = True
+            case "shield":
+                game.shields.append(target)
+            case "double":
+                game.extra_votes[target] = game.extra_votes.get(target, 0) + 1
+            case "silence":
+                game.muted.append(target)
+            case "guard":
+                game.minus_votes[target] = game.minus_votes.get(target, 0) + 1
+            case "bonus":
+                entry.outcome, entry.target = effect.reward, actor
+                if effect.reward == "shield":
+                    game.shields.append(actor)
+                else:
+                    game.extra_votes[actor] = game.extra_votes.get(actor, 0) + 1
+            case "capacity":
+                game.capacity += effect.amount
+                game.votes_left = min(game.votes_left, max(0, game.to_remove()))
+                entry.amount = effect.amount
+            case "repair":
+                world.broken_rooms.remove(room)
+                world.rooms.append(room)
+            case "break":
+                world.rooms.remove(room)
+                world.broken_rooms.append(room)
+            case "supply":
+                field = f"{effect.resource}_months"
+                before = getattr(world, field)
+                setattr(world, field, max(0, before + effect.amount))
+                entry.resource, entry.amount = effect.resource, getattr(world, field) - before
+            case "secret":
+                world.secret_open = True
+            case "revive":
+                self._revive(target)
+            case "heal":
+                self._state(target, "health").value = {"level": "cured"}
+            case "heal_any":
+                if self.play.rng.below(2):
+                    self._state(target, "health").value = {"level": "cured"}
+                    entry.outcome = "heal"
+                else:
+                    self._worsen(target)
+                    entry.outcome = "heal_failed"
+            case "calm":
+                state = self._state(target, "phobia")
+                steps = ("overcome", "light", "medium", "severe")
+                state.value = {"level": steps[steps.index(state.value["level"]) - 1]}
+                entry.outcome = "calm_full" if state.value["level"] == "overcome" else "calm"
+            case "revote":
+                self._revote(entry)
+            case "forecast":
+                self._note(actor, id=self.upcoming_event().id)
+            case "none":
+                entry.outcome = "nothing"
+
+    def _note(self, viewer: str, **fields) -> None:
+        self.game.notes.setdefault(viewer, []).append(Note(round=self.game.round, **fields))
+
+    # --- карты ---
+
+    def _swap(self, a: str, b: str, category: str) -> None:
+        # Вскрытая карта остаётся вскрытой у нового хозяина: её уже все видели
+        first, second = self.game.characters[a].cards, self.game.characters[b].cards
+        first[category], second[category] = second[category], first[category]
+        for player in (a, b):
+            self._settle(player, category)
+
+    def _exclusive(self, player: str, category: str) -> set[str]:
+        others = (self._card(player, c) for c in CATEGORIES if c not in (category, "biology"))
+        return {key for card in others if card for key in card.exclusive}
+
+    def _suits(self, player: str, category: str, card: Card) -> bool:
+        bio = self._state(player, "biology").value
+        return fits(card, bio["sex"], bio["age"], self._exclusive(player, category))
+
+    def _settle(self, player: str, category: str) -> None:
+        """После обмена карта может не подойти хозяину: тогда она заменяется новой.
+
+        Отказать нельзя: отказ выдал бы содержимое закрытой карты.
+        """
+        state, card = self._state(player, category), self._card(player, category)
+        if card and not self._suits(player, category, card):
+            self._replace(player, category)
+        elif "years" in state.value:
+            age = self._state(player, "biology").value["age"]
+            state.value = {"years": min(state.value["years"], age - 18)}
+
+    def _replace(self, player: str, category: str, only: Callable[[Card], bool] = lambda c: True) -> None:
+        state, settings = self._state(player, category), self.room.settings
+        held = {c.id for ch in self.game.characters.values() for c in ch.cards.values()}
+        fresh = [
+            c for c in pool(self.content, category, settings)
+            if c.id not in held and only(c) and self._suits(player, category, c)
+        ]
+        # Сначала новые карты, и только если они кончились, уже сброшенные
+        choice = [c for c in fresh if c.id not in self.game.discarded] or fresh
+        if not choice:
+            raise GameError("not_enough_cards")
+        card = pick(self.play.rng, choice, settings)
+        if state.id:
+            self.game.discarded.append(state.id)
+        state.id = card.id
+        state.value = card_value(self.play.rng, card, self._state(player, "biology").value["age"])
+
+    def _worsen(self, player: str) -> None:
+        state, card = self._state(player, "health"), self._card(player, "health")
+        level = state.value.get("level")
+        above = SEVERITY[SEVERITY.index(level) + 1:] if level in SEVERITY else ()
+        worse = [s for s in above if card and s in card.levels]
+        if worse:
+            state.value = {"level": worse[0]}
+
+    # --- люди ---
+
+    def _revive(self, target: str) -> None:
+        game = self.game
+        game.exiled.remove(target)
+        if game.stage == "reveal" and self.play.closed(target):
+            game.turns.append(target)
+
+    def _revote(self, entry: LogEntry) -> None:
+        game, last = self.game, self.game.results[-1]
+        entry.target = last.exiled
+        last.cancelled = True
+        game.exiled.remove(last.exiled)
+        # Голосуют заново на тех же условиях
+        game.extra_votes, game.minus_votes = dict(last.extra), dict(last.minus)
+        game.muted, game.shields = list(last.muted), list(last.shields)
+        game.votes_left += 1
+        self.play._open_vote("exile")
+
+    def answer_offer(self, actor: str, accept: object) -> None:
+        game, offer = self.game, self.game.offer
+        if offer is None or actor != offer.target:
+            raise GameError("no_offer")
+        source = next((s for s in self.sources(offer.sender) if s.effect.kind == "trade"), None)
+        if accept is not True or source is None:
+            game.offer, game.offer_refused_in = None, game.round
+            return
+        self.play._checkpoint("power", offer.sender)
+        game.offer = None
+        game.spent.append(source.id)
+        self._swap(offer.sender, offer.target, "backpack")
+        game.log.append(LogEntry(
+            round=game.round, stage=game.stage, source="ability", card=source.id, player=offer.sender,
+            outcome="swap", target=offer.target, category="backpack",
+        ))
+
+    # --- события ---
+
+    def upcoming_event(self) -> Card:
+        """Событие перед следующим раундом. Известно заранее, поэтому радист не ошибается."""
+        if self.game.next_event in self.content.cards:
+            return self.content.cards[self.game.next_event]
+        rng = Stream(derive(self.game.entropy.encode(), "event", self.game.round + 1))
+        events = pool(self.content, "event", self.room.settings)
+        fresh = [e for e in events if e.id not in self.game.seen_events]
+        event = pick(rng, fresh or events, self.room.settings)
+        self.game.next_event = event.id
+        return event
+
+    def between_rounds(self) -> None:
+        # Номер раунда уже увеличен, а событие выбиралось для «следующего»
+        self.game.round -= 1
+        event = self.upcoming_event()
+        self.game.round += 1
+        self.game.next_event = None
+        self._happen(event, "event", None)
+
+    def outside(self, actor: str, mood: object) -> None:
+        """Изгнанный один раз за игру подбрасывает событие снаружи."""
+        game = self.game
+        if self.room.phase != "round" or game.stage == "vote":
+            raise GameError("not_now")
+        if actor not in game.exiled:
+            raise GameError("only_exiled")
+        if not self.room.settings.events:
+            raise GameError("events_off")
+        if actor in game.outside_used:
+            raise GameError("already_used")
+        if mood not in ("good", "bad"):
+            raise GameError("bad_target")
+        reserved = self.upcoming_event().id
+        events = [
+            e for e in pool(self.content, "event", self.room.settings)
+            if e.mood == mood and e.id != reserved and e.effect.kind != "none"
+        ]
+        fresh = [e for e in events if e.id not in game.seen_events]
+        self.play._checkpoint("outside", actor)
+        game.outside_used.append(actor)
+        self._happen(pick(self.play.rng, fresh or events, self.room.settings), "outside", actor)
+
+    def _happen(self, event: Card, source: str, player: str | None) -> None:
+        game, world, rng, effect = self.game, self.game.world, self.play.rng, event.effect
+        game.seen_events.append(event.id)
+        entry = LogEntry(
+            round=game.round, stage="reveal" if source == "event" else game.stage,
+            source=source, card=event.id, player=player, outcome=effect.kind,
+        )
+        alive = game.alive()
+        possible = True
+        match effect.kind:
+            case "repair" | "break":
+                rooms = world.broken_rooms if effect.kind == "repair" else world.rooms
+                possible = bool(rooms)
+                entry.room = rng.choice(rooms) if rooms else None
+            case "secret":
+                possible = not world.secret_open
+            case "replace":
+                entry.target, entry.category = rng.choice(alive), effect.category
+            case "force":
+                people = [p for p in alive if self.play.closed(p)]
+                possible = bool(people)
+                if people:
+                    entry.target = rng.choice(people)
+                    entry.category = rng.choice(self.play.closed(entry.target))
+            case "illness":
+                possible = self._sicken(entry, alive)
+        if not possible:
+            entry.outcome = "nothing"
+        elif effect.kind != "illness":
+            self._apply(effect, entry, None, entry.target, entry.category, entry.room)
+        game.log.append(entry)
+
+    def _sicken(self, entry: LogEntry, alive: list[str]) -> bool:
+        people = [p for p in alive if self._state(p, "health").value.get("level") != "severe"]
+        if not people:
+            return False
+        entry.target, entry.category = self.play.rng.choice(people), "health"
+        level = self._state(entry.target, "health").value.get("level")
+        if level in SEVERITY:
+            self._worsen(entry.target)
+        else:
+            # Здоровый или вылеченный подхватывает что-то новое
+            self._replace(entry.target, "health", only=lambda c: bool(c.levels))
+        return True

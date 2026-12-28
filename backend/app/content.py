@@ -18,10 +18,11 @@ CHARACTER_FILES = {
     "hobbies": "hobby", "phobias": "phobia", "large_items": "large", "backpack": "backpack",
     "extras": "extra",
 }
+ACTION_FILES = {"specials": "special", "events": "event"}
 WORLD_FILES = {"cataclysms": "cataclysm", "rooms": "room", "features": "feature", "secrets": "secret"}
 # Порядок карт у игрока. Биология не карта из файла, а пол и возраст.
 CATEGORIES = ("profession", "biology", "body", "health", "trait", "hobby", "phobia", "large", "backpack", "extra")
-WITH_HELP = {"profession", "health", "trait", "hobby", "phobia", "large", "backpack"}
+WITH_HELP = {"special", "profession", "health", "trait", "hobby", "phobia", "large", "backpack"}
 
 TAGS = {
     # помогают
@@ -69,6 +70,60 @@ class Requires(Strict):
     max_age: int = 95
 
 
+class Effect(Strict):
+    """Что делает спецкарта, профессия или событие. Правила в rules/powers.py."""
+
+    kind: Literal[
+        "swap", "replace", "peek", "force", "shield", "double", "silence", "capacity", "repair",
+        "break", "supply", "secret", "bonus", "revive", "heal", "heal_any", "calm", "revote",
+        "guard", "forecast", "trade", "illness", "none",
+    ]
+    who: Literal["self", "other", "any", "exiled"] | None = None
+    # Пусто = категорию выбирает игрок
+    category: str | None = None
+    amount: int = 0
+    resource: Literal["food", "water"] | None = None
+    system: str | None = None
+    tag: str | None = None
+    reward: Literal["shield", "double"] | None = None
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.category and self.category not in CATEGORIES:
+            raise ValueError(f"неизвестная категория: {self.category}")
+        if self.kind == "supply" and not (self.resource and self.amount):
+            raise ValueError("supply: нужны resource и amount")
+        if self.kind == "capacity" and not self.amount:
+            raise ValueError("capacity: нужен amount")
+        if self.kind == "bonus" and not (self.tag in TAGS and self.reward):
+            raise ValueError("bonus: нужны известный tag и reward")
+        return self
+
+    @property
+    def group(self) -> str:
+        """Две спецкарты игрока всегда из разных групп."""
+        if self.kind in ("repair", "secret") or (self.kind == "supply" and self.amount > 0):
+            return "bunker"
+        return "sabotage" if self.kind in ("break", "supply") else self.kind
+
+
+# Способности профессий, утверждённые заказчиком. «Ступень» запаса = 2 месяца
+ABILITIES = {
+    "revive": Effect(kind="revive", who="exiled"),
+    "repair": Effect(kind="repair"),
+    "water": Effect(kind="supply", resource="water", amount=2),
+    "food": Effect(kind="supply", resource="food", amount=2),
+    "calm": Effect(kind="calm", who="other"),
+    "heal_any": Effect(kind="heal_any", who="other"),
+    "revote": Effect(kind="revote"),
+    "peek": Effect(kind="peek", who="other"),
+    "search": Effect(kind="force", who="other", category="backpack"),
+    "guard": Effect(kind="guard", who="any"),
+    "forecast": Effect(kind="forecast"),
+    "trade": Effect(kind="trade", who="other"),
+}
+
+
 class Card(Strict):
     id: str = Field(pattern=r"^[a-z]+(_[a-z0-9]+)+$")
     category: str
@@ -85,7 +140,11 @@ class Card(Strict):
     system: str | None = None
     curable: bool = False
     heals: str | None = None
-    ability: Literal["revive"] | None = None
+    ability: str | None = None
+    # Спецкарты и события
+    effect: Effect | None = None
+    rare: bool = False
+    mood: Literal["good", "bad"] | None = None
     # Только у катаклизмов
     story: Text | None = None
     threats: list[Text] = []
@@ -105,6 +164,12 @@ class Card(Strict):
             raise ValueError("излечимой болезни нужна система организма")
         if self.levels and self.category != "health":
             raise ValueError("степень бывает только у здоровья")
+        if self.ability and self.ability not in ABILITIES:
+            raise ValueError(f"неизвестная способность: {self.ability}")
+        if self.category in ACTION_FILES.values() and self.effect is None:
+            raise ValueError("нужен effect")
+        if self.category == "event" and not (self.story and self.mood):
+            raise ValueError("событию нужны story и mood")
         if self.category == "cataclysm":
             if not self.story or len(self.threats) < 3:
                 raise ValueError("катаклизму нужны story и минимум 3 угрозы")
@@ -112,6 +177,13 @@ class Card(Strict):
                 if len(pair) != 2 or pair[0] > pair[1]:
                     raise ValueError("диапазон записывается как [от, до]")
         return self
+
+    @property
+    def power(self) -> Effect | None:
+        """Способность профессии, если она есть."""
+        if self.heals:
+            return Effect(kind="heal", who="other", system=self.heals)
+        return ABILITIES.get(self.ability) if self.ability else None
 
 
 class Content:
@@ -133,7 +205,7 @@ class Content:
 
 def load_content(directory: Path = CONTENT_DIR) -> Content:
     cards: list[Card] = []
-    for name, category in {**CHARACTER_FILES, **WORLD_FILES}.items():
+    for name, category in {**CHARACTER_FILES, **WORLD_FILES, **ACTION_FILES}.items():
         path = directory / f"{name}.json"
         for raw in json.loads(path.read_text("utf-8")):
             try:

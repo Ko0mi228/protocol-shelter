@@ -50,8 +50,9 @@ class Client:
             for card in cards.values():
                 assert card is None or card["open"] or player_id == self.id
         if game["vote"]:
-            assert set(game["vote"]) == {"kind", "candidates", "runoff", "voted", "mine"}
-        assert self.state["phase"] == "final" or game["world"]["secret"] is None
+            assert set(game["vote"]) == {"kind", "candidates", "runoff", "voters", "voted", "mine"}
+        told = self.state["phase"] == "final" or any(e["outcome"] == "secret" for e in game["log"])
+        assert told or game["world"]["secret"] is None
 
     async def until(self, check):
         while True:

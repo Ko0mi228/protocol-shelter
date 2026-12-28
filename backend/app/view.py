@@ -8,10 +8,13 @@ from __future__ import annotations
 
 from .content import Content
 from .rules.play import Play
+from .rules.powers import Powers
 from .rules.state import CardState, Character, Game, Room, VoteResult, World
 
 
-def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool, now: float) -> dict:
+def view_for(
+    room: Room, viewer_id: str, online: set[str], host_claimable: bool, now: float, content: Content
+) -> dict:
     view = {
         "code": room.code,
         "phase": room.phase,
@@ -36,7 +39,8 @@ def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool,
     if room.game:
         view["game"] = {
             "number": room.game.number,
-            **_progress(room, room.game, viewer_id, now),
+            **_progress(room, room.game, viewer_id, now, content),
+            **_powers(room, room.game, viewer_id, now, content),
             "world": _world(room.game.world),
             "characters": {
                 player_id: _character(character, mine=player_id == viewer_id)
@@ -46,8 +50,8 @@ def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool,
     return view
 
 
-def _progress(room: Room, game: Game, viewer_id: str, now: float) -> dict:
-    play = Play(room, now)
+def _progress(room: Room, game: Game, viewer_id: str, now: float, content: Content) -> dict:
+    play = Play(room, now, content)
     vote, timer = game.vote, game.timer
     is_host = viewer_id == room.host_id
     return {
@@ -67,6 +71,7 @@ def _progress(room: Room, game: Game, viewer_id: str, now: float) -> dict:
             "kind": vote.kind,
             "candidates": vote.candidates,
             "runoff": vote.runoff,
+            "voters": play.voters(),
             "voted": sorted(vote.ballots),
             "mine": vote.ballots.get(viewer_id),
         },
@@ -84,6 +89,44 @@ def _progress(room: Room, game: Game, viewer_id: str, now: float) -> dict:
     }
 
 
+def _powers(room: Room, game: Game, viewer_id: str, now: float, content: Content) -> dict:
+    powers = Powers(Play(room, now, content))
+    final = room.phase == "final"
+    offer = game.offer if game.offer and viewer_id in (game.offer.sender, game.offer.target) else None
+    return {
+        # Свои спецкарты и способность: что нужно выбрать и почему нельзя применить
+        "powers": [
+            {
+                "id": source.id,
+                "source": source.kind,
+                "kind": source.effect.kind,
+                "spent": source.id in game.spent,
+                "blocked": powers.blocked(viewer_id, source),
+                **powers.options(viewer_id, source),
+            }
+            for source in powers.sources(viewer_id)
+        ],
+        # Чужие спецкарты: сколько осталось, а в финале какие были
+        "specialsLeft": {p: sum(c not in game.spent for c in cards) for p, cards in game.specials.items()},
+        "specials": game.specials if final else {},
+        "notes": [
+            {"round": n.round, "id": n.id, "player": n.player, "category": n.category, "value": n.value}
+            for n in game.notes.get(viewer_id, [])
+        ],
+        "log": [entry.model_dump() for entry in game.log],
+        "offer": offer and {"sender": offer.sender, "target": offer.target},
+        "effects": {
+            "shields": game.shields, "muted": game.muted,
+            "extra": game.extra_votes, "minus": game.minus_votes,
+        },
+        "revotable": powers.revotable(),
+        "canOutside": (
+            room.phase == "round" and room.settings.events
+            and viewer_id in game.exiled and viewer_id not in game.outside_used
+        ),
+    }
+
+
 def _result(result: VoteResult) -> dict:
     return {
         "round": result.round,
@@ -93,6 +136,9 @@ def _result(result: VoteResult) -> dict:
         "accepted": result.accepted,
         "exiled": result.exiled,
         "byLot": result.by_lot,
+        "extra": result.extra,
+        "minus": result.minus,
+        "cancelled": result.cancelled,
     }
 
 
@@ -133,6 +179,10 @@ def visible_ids(view: dict) -> set[str]:
     ids = {world["cataclysm"], world["secret"], *world["rooms"], *world["brokenRooms"], *world["features"]}
     for cards in game["characters"].values():
         ids.update(card["id"] for card in cards.values() if card)
+    ids.update(power["id"] for power in game["powers"])
+    ids.update(note["id"] for note in game["notes"])
+    ids.update(entry["card"] for entry in game["log"])
+    ids.update(card for cards in game["specials"].values() for card in cards)
     return ids - {None}
 
 
@@ -149,6 +199,6 @@ def card_text(content: Content, card_id: str) -> dict:
         text["threats"] = [threat.model_dump() for threat in card.threats]
     if card.category == "health":
         text["system"], text["curable"] = card.system, card.curable
-    if card.heals:
-        text["heals"] = card.heals
+    if card.power:
+        text["ability"], text["heals"] = card.ability or "heal", card.heals
     return text

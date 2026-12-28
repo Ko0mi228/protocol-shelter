@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import secrets
 from collections import Counter
-from random import Random
 
-from ..content import CATEGORIES
+from ..content import CATEGORIES, Content
 from .errors import GameError
 from .lobby import other_player, require_host
+from .rng import Stream, derive
 from .schedule import first_round_poll, plan_exiles, reveals_in_round
 from .state import Checkpoint, Game, Reveal, Room, Timer, Vote, VoteResult
 
@@ -18,13 +17,21 @@ TIMER_MAX = 3600
 
 
 class Play:
-    """Действия над идущей партией. `now` и `rng` передаются снаружи ради тестов."""
+    """Действия над идущей партией. `now` передаётся снаружи ради тестов."""
 
-    def __init__(self, room: Room, now: float, rng: Random | None = None):
+    def __init__(self, room: Room, now: float, content: Content):
         if room.game is None:
             raise GameError("wrong_phase")
-        self.room, self.game, self.now = room, room.game, now
-        self.rng = rng or secrets.SystemRandom()
+        self.room, self.game, self.now, self.content = room, room.game, now, content
+        self.rng = self._stream()
+
+    def _stream(self) -> Stream:
+        """Одинаков для одинаковой ситуации: отмена и повтор дадут тот же результат."""
+        g = self.game
+        return Stream(derive(
+            g.entropy.encode(), g.round, g.stage, len(g.log), len(g.exiled), len(g.results),
+            len(g.turns), g.opened_this_turn,
+        ))
 
     # --- что происходит сейчас ---
 
@@ -60,6 +67,8 @@ class Play:
             case "reveal":
                 return "skip_turn"
             case "discussion":
+                if game.to_remove() <= 0:
+                    return "final"
                 if game.round > 1:
                     return "vote"
                 return "poll" if first_round_poll(len(game.characters)) else "next_round"
@@ -71,6 +80,12 @@ class Play:
         if (last.kind == "poll" and last.accepted) or game.votes_left > 0:
             return "vote"
         return "next_round"
+
+    def voters(self) -> list[str]:
+        """Кто голосует сейчас. В опросе первого раунда голосуют все."""
+        game = self.game
+        muted = game.muted if game.vote and game.vote.kind == "exile" else []
+        return [p for p in game.alive() if p not in muted]
 
     # --- таймер ---
 
@@ -120,6 +135,14 @@ class Play:
         restored = Game.model_validate_json(last.snapshot)
         restored.history = history
         restored.step = self.game.step + 1
+        # Увиденное не развидеть: тайные карты остаются потраченными, а заметки на месте
+        restored.notes = self.game.notes
+        restored.spent_secretly = self.game.spent_secretly
+        restored.spent += [s for s in self.game.spent_secretly if s not in restored.spent]
+        logged = {entry.card for entry in restored.log}
+        restored.log += [
+            e for e in self.game.log if e.card in restored.spent_secretly and e.card not in logged
+        ]
         self.room.game = self.game = restored
         self.room.phase = "round" if restored.round else "intro"
 
@@ -134,7 +157,9 @@ class Play:
         game = self.game
         game.round += 1
         self.room.phase = "round"
-        game.vote, game.votes_left, game.last_reveal = None, 0, None
+        game.vote, game.votes_left, game.last_reveal, game.offer = None, 0, None, None
+        if game.round > 1 and self.room.settings.events:
+            Powers(self).between_rounds()
         # Каждый круг начинает следующий за тем, кто начинал прошлый
         shift = game.order.index(game.opener) + 1 if game.opener else 0
         alive = set(game.alive())
@@ -156,7 +181,16 @@ class Play:
         self._start_turn()
 
     def _open_vote(self, kind: str) -> None:
-        self.game.vote = Vote(kind=kind, candidates=self.game.alive() if kind == "exile" else [])
+        game, alive = self.game, self.game.alive()
+        candidates: list[str] = []
+        if kind == "exile":
+            candidates = [p for p in alive if p not in game.shields]
+            if len(candidates) < 2:
+                # Игроки выбыли, и защищённых стало слишком много
+                candidates, game.shields = alive, []
+            if len(set(alive) - set(game.muted)) < 2:
+                game.muted = []
+        game.vote, game.offer = Vote(kind=kind, candidates=candidates), None
         self._enter("vote")
 
     def _open_exile_vote(self) -> None:
@@ -249,12 +283,14 @@ class Play:
             raise GameError("already_moved")
         if actor not in self.game.alive():
             raise GameError("exiled_cannot_vote")
+        if actor not in self.voters():
+            raise GameError("muted")
         if choice == actor:
             raise GameError("not_yourself")
         if choice not in (("yes", "no") if vote.kind == "poll" else vote.candidates):
             raise GameError("no_such_player")
         vote.ballots[actor] = choice
-        if len(vote.ballots) == len(self.game.alive()):
+        if len(vote.ballots) == len(self.voters()):
             self._resolve()
 
     def _resolve(self) -> None:
@@ -271,8 +307,14 @@ class Play:
             self._enter("result")
             return
 
-        most = max(count.values())
-        leaders = [p for p in vote.candidates if count[p] == most]
+        for voter, choice in vote.ballots.items():
+            count[choice] += game.extra_votes.get(voter, 0)
+        for player, votes in game.minus_votes.items():
+            count[player] = max(0, count[player] - votes)
+        # Только те, за кого голосовали: телохранитель мог обнулить единственный голос
+        named = [p for p in vote.candidates if p in vote.ballots.values()]
+        most = max(count[p] for p in named)
+        leaders = [p for p in named if count[p] == most]
         if len(leaders) > 1 and not vote.runoff:
             game.results.append(VoteResult(round=game.round, kind="exile", ballots=vote.ballots))
             game.vote = Vote(kind="exile", candidates=leaders, runoff=True)
@@ -280,8 +322,10 @@ class Play:
             return
         loser = self.rng.choice(leaders)
         result = VoteResult(
-            round=game.round, kind="exile", ballots=vote.ballots, exiled=loser, by_lot=len(leaders) > 1
+            round=game.round, kind="exile", ballots=vote.ballots, exiled=loser, by_lot=len(leaders) > 1,
+            extra=game.extra_votes, minus=game.minus_votes, muted=game.muted, shields=game.shields,
         )
+        game.extra_votes, game.minus_votes, game.muted, game.shields = {}, {}, [], []
         if vote.runoff:
             result.first_ballots = game.results.pop().ballots
         game.results.append(result)
@@ -307,6 +351,8 @@ class Play:
         if self.room.phase == "final" or not was_alive:
             return
         game.turns = [p for p in game.turns if p != target]
+        if game.offer and target in (game.offer.sender, game.offer.target):
+            game.offer = None
         if game.to_remove() <= 0:
             self._finish_game()
         elif was_speaking:
@@ -323,5 +369,9 @@ class Play:
             self._open_vote("exile")
             return
         vote.ballots.pop(target, None)
-        if len(vote.ballots) == len(self.game.alive()):
+        if len(vote.ballots) == len(self.voters()):
             self._resolve()
+
+
+# Внизу из-за взаимной ссылки: Powers работает поверх Play
+from .powers import Powers  # noqa: E402

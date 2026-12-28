@@ -3,6 +3,7 @@
 import { describeCard } from "@/lib/cardText";
 import { useI18n } from "@/lib/i18n";
 import type { CardTexts, Game, RoomState } from "@/lib/types";
+import { Happening } from "./Chronicle";
 import { Countdown } from "./Countdown";
 import { Ballot, Result } from "./VotePanel";
 
@@ -63,11 +64,18 @@ export function StagePanel({ state, game, texts, run }: Props) {
 
 function Round({ state, game, texts, run, name }: Props & { name: (id: string) => string }) {
   const i18n = useI18n();
-  const { t, count } = i18n;
+  const { t, count, local } = i18n;
   const isHost = state.you === state.hostId;
   const speaker = game.turns[0];
   const mine = game.stage === "reveal" && speaker === state.you;
   const lastResult = game.results.at(-1);
+
+  // Юристу после голосования нужна кнопка под рукой, а не на соседней вкладке
+  const revote = game.powers.find((p) => p.kind === "revote" && !p.blocked);
+  const last = game.log.at(-1);
+  // На итоге голосования не показываем то, что сыграли ещё до него
+  const fresh = game.stage === "result" ? last?.stage === "result" : game.stage !== "vote";
+  const happening = last && last.round === game.round && fresh ? last : null;
 
   const title =
     game.stage === "vote" && game.vote?.kind === "poll"
@@ -108,6 +116,42 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
         </div>
       )}
       {game.exiled.includes(state.you) && <p className="notice">{t("youExiled")}</p>}
+      {game.canOutside && game.stage !== "vote" && (
+        <div className="notice">
+          <p>{t("outsideOffer")}</p>
+          <div className="player-actions">
+            <button type="button" className="button quiet" onClick={() => run("outside", { mood: "good" })}>
+              {t("outsideGood")}
+            </button>
+            <button type="button" className="button danger" onClick={() => run("outside", { mood: "bad" })}>
+              {t("outsideBad")}
+            </button>
+          </div>
+        </div>
+      )}
+      {game.offer && (
+        <div className="notice">
+          <p>
+            {game.offer.target === state.you
+              ? t("offerIn", { name: name(game.offer.sender) })
+              : t("offerOut", { name: name(game.offer.target) })}
+          </p>
+          {game.offer.target === state.you && (
+            <div className="player-actions">
+              <button type="button" className="button" onClick={() => run("answer_offer", { accept: true })}>
+                {t("offerYes")}
+              </button>
+              <button
+                type="button"
+                className="button quiet"
+                onClick={() => run("answer_offer", { accept: false })}
+              >
+                {t("offerNo")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {game.stage === "reveal" && (
         <p role="status">
@@ -147,6 +191,10 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
         </div>
       )}
 
+      {happening && (
+        <Happening key={game.log.length} entry={happening} texts={texts} name={name} />
+      )}
+
       {game.stage === "vote" && game.vote && (
         <Ballot
           // Переголосование начинается с пустого выбора
@@ -160,6 +208,11 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
         />
       )}
       {game.stage === "result" && lastResult && <Result result={lastResult} name={name} />}
+      {revote && (
+        <button type="button" className="button" onClick={() => run("use", { card: revote.id })}>
+          {t("powerConfirm", { name: texts[revote.id] ? local(texts[revote.id]!.name) : "" })}
+        </button>
+      )}
     </>
   );
 }

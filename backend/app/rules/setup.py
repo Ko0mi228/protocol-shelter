@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from ..content import Content
 from .errors import GameError
-from .generator import deal, game_seed, make_world, seating
+from .generator import deal, deal_specials, game_seed, make_world, seating
 from .lobby import require_host
 from .schedule import MIN_PLAYERS
 from .state import Game, Room
@@ -41,6 +42,10 @@ def start(room: Room, actor_id: str, content: Content, secret: str, year: int) -
         characters=dict(zip((p.id for p in room.players), characters, strict=True)),
         world=make_world(content, seed, 0, room.settings),
         order=seating(seed, [p.id for p in room.players]),
+        specials=dict(
+            zip((p.id for p in room.players), deal_specials(content, seed, len(room.players), room.settings))
+        ),
+        entropy=secrets.token_hex(32),
     )
     room.games_started = number
     room.phase = "intro"

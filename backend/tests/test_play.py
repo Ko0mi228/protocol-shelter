@@ -23,8 +23,9 @@ class Table:
             lobby.join(self.room, f"Игрок {i}")
         self.room.settings.capacity = capacity
         self.host, self.ids = host.id, [p.id for p in self.room.players]
-        self.rng, self.now = random.Random(seed), NOW
+        self.rng, self.now, self.seed = random.Random(seed), NOW, seed
         setup.start(self.room, self.host, CONTENT, "s" * 32, 2026)
+        self.game.entropy = f"тест {seed}"
         # Дальше тесты называют игроков по местам за столом, а не по порядку входа
         self.ids = list(self.game.order)
         # Ведущего убрать нельзя, поэтому в тестах он всегда первый за столом
@@ -43,7 +44,7 @@ class Table:
     def play(self):
         # Каждое действие проходит через сохранение, как после перезапуска сервера
         self.room = Room.model_validate_json(self.room.model_dump_json())
-        return Play(self.room, self.now, self.rng)
+        return Play(self.room, self.now, CONTENT)
 
     def next(self):
         self.play.next(self.host, self.game.step)

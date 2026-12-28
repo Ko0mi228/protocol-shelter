@@ -14,8 +14,9 @@ export function Ballot({
   const i18n = useI18n();
   const { t } = i18n;
   const [choice, setChoice] = useState<string | null>(vote.mine);
-  const out = [...game.exiled, ...game.removed];
-  const voters = Object.keys(game.characters).filter((id) => !out.includes(id));
+  const voters = vote.voters;
+  const { shields, muted, extra, minus } = game.effects;
+  const names = (ids: string[]) => ids.map(name).join(", ");
   const waiting = voters.filter((id) => !vote.voted.includes(id));
   const canVote = voters.includes(state.you);
   const cast = (value: string) => run("ballot", { choice: value, step: game.step });
@@ -24,6 +25,13 @@ export function Ballot({
   return (
     <>
       <p>{t(vote.kind === "poll" ? "pollHint" : vote.runoff ? "runoffHint" : "voteHint")}</p>
+      {vote.kind === "exile" && (
+        <>
+          {muted.includes(state.you) && <p className="notice">{t("mutedYou")}</p>}
+          <Modifiers extra={extra} minus={minus} name={name} />
+          {shields.length > 0 && <p className="muted">{t("shielded", { names: names(shields) })}</p>}
+        </>
+      )}
       {canVote && vote.kind === "poll" && (
         <div className="player-actions">
           {(["yes", "no"] as const).map((value) => (
@@ -75,7 +83,33 @@ export function Ballot({
   );
 }
 
-function Tally({ ballots, label }: { ballots: Record<string, string>; label: Names }) {
+function Modifiers({
+  extra, minus, name,
+}: { extra: Record<string, number>; minus: Record<string, number>; name: Names }) {
+  const { t } = useI18n();
+  const names = (ids: string[]) => ids.map(name).join(", ");
+  return (
+    <>
+      {Object.keys(extra).length > 0 && (
+        <p className="muted">{t("extraNote", { names: names(Object.keys(extra)) })}</p>
+      )}
+      {Object.keys(minus).length > 0 && (
+        <p className="muted">{t("minusNote", { names: names(Object.keys(minus)) })}</p>
+      )}
+    </>
+  );
+}
+
+type TallyProps = {
+  ballots: Record<string, string>;
+  label: Names;
+  extra?: Record<string, number>;
+  minus?: Record<string, number>;
+};
+
+function Tally({ ballots, label, extra = {}, minus = {} }: TallyProps) {
+  const total = (choice: string, voters: string[]) =>
+    Math.max(0, voters.reduce((sum, id) => sum + 1 + (extra[id] ?? 0), 0) - (minus[choice] ?? 0));
   const groups = new Map<string, string[]>();
   for (const [voter, choice] of Object.entries(ballots)) {
     groups.set(choice, [...(groups.get(choice) ?? []), voter]);
@@ -83,11 +117,11 @@ function Tally({ ballots, label }: { ballots: Record<string, string>; label: Nam
   return (
     <dl className="tally">
       {[...groups]
-        .sort((a, b) => b[1].length - a[1].length)
+        .sort((a, b) => total(...b) - total(...a))
         .map(([choice, voters]) => (
           <div key={choice}>
             <dt>
-              {label(choice)} <strong>{voters.length}</strong>
+              {label(choice)} <strong>{total(choice, voters)}</strong>
             </dt>
             <dd>{voters.map(label).join(", ")}</dd>
           </div>
@@ -111,15 +145,17 @@ export function Result({ result, name }: { result: VoteResult; name: Names }) {
           <p className="verdict" data-bad="true">
             {t("exiledIs", { name: name(result.exiled!) })}
           </p>
+          {result.cancelled && <p>{t("cancelledVote")}</p>}
+          <Modifiers extra={result.extra} minus={result.minus} name={name} />
           {result.firstBallots && <p>{t(result.byLot ? "byLot" : "afterRunoff")}</p>}
         </>
       )}
       <h3>{t(result.firstBallots ? "runoffTitle" : "whoVoted")}</h3>
-      <Tally ballots={result.ballots} label={label} />
+      <Tally ballots={result.ballots} label={label} extra={result.extra} minus={result.minus} />
       {result.firstBallots && (
         <>
           <h3>{t("firstVote")}</h3>
-          <Tally ballots={result.firstBallots} label={label} />
+          <Tally ballots={result.firstBallots} label={label} extra={result.extra} minus={result.minus} />
         </>
       )}
     </>

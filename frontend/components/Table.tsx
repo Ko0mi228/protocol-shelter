@@ -10,7 +10,7 @@ type Run = (action: string, fields?: object) => Promise<unknown>;
 /** Что известно всем. Свои закрытые карты здесь тоже не показываем: на стол часто смотрят вместе. */
 export function Table({ state, game, texts, run }: { state: RoomState; game: Game; texts: CardTexts; run: Run }) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, local } = i18n;
   const [managed, setManaged] = useState<string | null>(null);
   const canManage = state.you === state.hostId && state.phase === "round";
   return (
@@ -42,6 +42,14 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
                 {player.id === state.hostId && <span className="tag host">{t("host")}</span>}
                 {speaking && <span className="tag host">{t("speakingTag")}</span>}
                 {game.vote?.voted.includes(player.id) && <span className="tag">{t("votedTag")}</span>}
+                {!out && game.effects.shields.includes(id) && <span className="tag">{t("tag_shield")}</span>}
+                {!out && game.effects.muted.includes(id) && <span className="tag">{t("tag_muted")}</span>}
+                {!out && game.effects.extra[id] && (
+                  <span className="tag">{t("tag_extra", { n: game.effects.extra[id] + 1 })}</span>
+                )}
+                {!out && game.effects.minus[id] && (
+                  <span className="tag">{t("tag_minus", { n: game.effects.minus[id] })}</span>
+                )}
                 {out && <span className="tag">{t(removed ? "removedTag" : "exiledTag")}</span>}
                 {!player.online && !removed && <span className="tag">{t("offline")}</span>}
                 {canManage && player.id !== state.you && !removed && (
@@ -93,6 +101,14 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
                     );
                   })}
                 </dl>
+              )}
+              {state.phase === "round" && !out && (
+                <p className="muted specials">{t("specialsLeft", { n: game.specialsLeft[id] ?? 0 })}</p>
+              )}
+              {game.specials[id] && (
+                <p className="muted specials">
+                  {game.specials[id].map((card) => (texts[card] ? local(texts[card].name) : "…")).join(", ")}
+                </p>
               )}
             </li>
           );

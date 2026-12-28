@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import secrets
+
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import model_validator, BaseModel, ConfigDict, Field, field_validator
 
 Pack = Literal["classic", "zombie", "space", "fantasy", "dino"]
 Humor = Literal["family", "dark", "adult", "all"]
@@ -95,6 +97,44 @@ class VoteResult(BaseModel):
     accepted: bool | None = None
     exiled: str | None = None
     by_lot: bool = False
+    # Действовавшие спецкарты: двойные голоса, снятые голоса, лишённые голоса, защищённые
+    extra: dict[str, int] = {}
+    minus: dict[str, int] = {}
+    muted: list[str] = []
+    shields: list[str] = []
+    # Юрист отменил этот результат
+    cancelled: bool = False
+
+
+class LogEntry(BaseModel):
+    """Запись хроники. Видна всем, поэтому закрытые карты в неё не пишутся."""
+
+    round: int
+    stage: str | None = None
+    source: Literal["special", "ability", "event", "outside"]
+    card: str
+    outcome: str
+    player: str | None = None
+    target: str | None = None
+    category: str | None = None
+    room: str | None = None
+    resource: str | None = None
+    amount: int = 0
+
+
+class Note(BaseModel):
+    """Что игрок узнал тайно. Видит только он сам."""
+
+    round: int
+    id: str | None
+    player: str | None = None
+    category: str | None = None
+    value: dict[str, int | str] = {}
+
+
+class Offer(BaseModel):
+    sender: str
+    target: str
 
 
 class Reveal(BaseModel):
@@ -103,7 +143,7 @@ class Reveal(BaseModel):
 
 
 class Checkpoint(BaseModel):
-    label: Literal["reveal", "turn", "stage", "vote", "kick"]
+    label: Literal["reveal", "turn", "stage", "vote", "kick", "power", "outside"]
     player: str | None = None
     snapshot: str = Field(repr=False)
 
@@ -140,7 +180,34 @@ class Game(BaseModel):
     exiled: list[str] = []
     # Убранные ведущим: выбыли, но без голосования
     removed: list[str] = []
+    # Случайность партии. Не меняется при отмене, чтобы результат нельзя было перебросить
+    entropy: str = Field(default_factory=lambda: secrets.token_hex(32), repr=False)
+    specials: dict[str, list[str]] = {}
+    # id использованных спецкарт и профессий
+    spent: list[str] = []
+    # Из них тайные (подсмотреть, прогноз): отмена их не возвращает
+    spent_secretly: list[str] = []
+    discarded: list[str] = []
+    # Действуют до ближайшего изгнания
+    shields: list[str] = []
+    extra_votes: dict[str, int] = {}
+    minus_votes: dict[str, int] = {}
+    muted: list[str] = []
+    offer: Offer | None = None
+    offer_refused_in: int = 0
+    notes: dict[str, list[Note]] = {}
+    log: list[LogEntry] = []
+    seen_events: list[str] = []
+    # Закреплено прогнозом радиста или событием снаружи, чтобы прогноз сбылся
+    next_event: str | None = None
+    outside_used: list[str] = []
     history: list[Checkpoint] = []
+
+    @model_validator(mode="after")
+    def _old_save(self):
+        """Партии, сохранённые до появления случайной очереди."""
+        self.order = self.order or list(self.characters)
+        return self
 
     def alive(self) -> list[str]:
         out = {*self.exiled, *self.removed}

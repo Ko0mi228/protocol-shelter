@@ -17,6 +17,7 @@ TONES = {
 }
 PACK_BONUS = 3
 TONE_BONUS = 2
+RARE_DIVIDER = 5
 # Возраст: (от, до, вес)
 AGES = ((18, 30, 35), (31, 50, 40), (51, 70, 18), (71, 95, 7))
 ATTEMPTS = 100
@@ -38,7 +39,7 @@ def weight(card: Card, settings: Settings, pack_bonus: int = PACK_BONUS) -> int:
         value *= pack_bonus
     if card.tone != "family":
         value *= TONE_BONUS
-    return value
+    return max(1, value // RARE_DIVIDER) if card.rare else value
 
 
 def pick(rng: Stream, cards: list[Card], settings: Settings, **kwargs) -> Card:
@@ -99,6 +100,27 @@ def deal(content: Content, seed: bytes, players: int, settings: Settings) -> lis
             characters.append(character)
         else:
             return characters
+    raise GameError("not_enough_cards")
+
+
+def deal_specials(content: Content, seed: bytes, players: int, settings: Settings) -> list[list[str]]:
+    """По 2 спецкарты из разных групп каждому."""
+    available = pool(content, "special", settings)
+    for attempt in range(ATTEMPTS):
+        rng, left, hands = Stream(derive(seed, "specials", attempt)), list(available), []
+        for _ in range(players):
+            hand: list[Card] = []
+            for _ in range(2):
+                choice = [c for c in left if all(c.effect.group != h.effect.group for h in hand)]
+                if not choice:
+                    break
+                hand.append(pick(rng, choice, settings))
+                left.remove(hand[-1])
+            if len(hand) < 2:
+                break
+            hands.append([c.id for c in hand])
+        else:
+            return hands
     raise GameError("not_enough_cards")
 
 

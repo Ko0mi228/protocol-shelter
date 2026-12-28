@@ -44,6 +44,8 @@ export type Vote = {
   kind: "poll" | "exile";
   candidates: string[];
   runoff: boolean;
+  /** Кто голосует: без лишённых голоса */
+  voters: string[];
   voted: string[];
   mine: string | null;
 };
@@ -55,6 +57,42 @@ export type VoteResult = {
   accepted: boolean | null;
   exiled: string | null;
   byLot: boolean;
+  extra: Record<string, number>;
+  minus: Record<string, number>;
+  cancelled: boolean;
+};
+/** Спецкарта или способность профессии. null в списках = выбирать не нужно */
+export type Power = {
+  id: string;
+  source: "special" | "ability";
+  kind: string;
+  spent: boolean;
+  /** Код причины, почему сейчас сыграть нельзя */
+  blocked: string | null;
+  targets: string[] | null;
+  categories: Category[] | null;
+  rooms: string[] | null;
+};
+export type LogEntry = {
+  round: number;
+  /** Этап, на котором это случилось */
+  stage: Game["stage"];
+  source: "special" | "ability" | "event" | "outside";
+  card: string;
+  outcome: string;
+  player: string | null;
+  target: string | null;
+  category: Category | null;
+  room: string | null;
+  resource: "food" | "water" | null;
+  amount: number;
+};
+export type Note = {
+  round: number;
+  id: string | null;
+  player: string | null;
+  category: Category | null;
+  value: CardValue;
 };
 export type Timer = { left: number; total: number; paused: boolean };
 export type NextAction =
@@ -80,7 +118,22 @@ export type Game = {
   results: VoteResult[];
   timer: Timer | null;
   nextAction: NextAction | null;
-  undo: { label: "reveal" | "turn" | "stage" | "vote" | "kick"; player: string | null } | null;
+  undo: { label: "reveal" | "turn" | "stage" | "vote" | "kick" | "power" | "outside"; player: string | null } | null;
+  powers: Power[];
+  specialsLeft: Record<string, number>;
+  /** Чьи какие были: приходит только в финале */
+  specials: Record<string, string[]>;
+  notes: Note[];
+  log: LogEntry[];
+  offer: { sender: string; target: string } | null;
+  effects: {
+    shields: string[];
+    muted: string[];
+    extra: Record<string, number>;
+    minus: Record<string, number>;
+  };
+  revotable: string | null;
+  canOutside: boolean;
 };
 
 export type LocalText = { ru: string; uk: string };
@@ -91,7 +144,8 @@ export type CardText = {
   threats?: LocalText[];
   system?: string | null;
   curable?: boolean;
-  heals?: string;
+  ability?: string;
+  heals?: string | null;
 };
 /** Тексты карт, которые сервер уже показал этому игроку */
 export type CardTexts = Record<string, CardText>;

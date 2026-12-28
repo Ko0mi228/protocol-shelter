@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { CardTexts, Game, RoomState } from "@/lib/types";
+import { Chronicle } from "./Chronicle";
 import { MyCharacter } from "./MyCharacter";
+import { Powers } from "./Powers";
 import { StagePanel } from "./StagePanel";
 import { Table } from "./Table";
 import { WorldPanel } from "./WorldPanel";
@@ -27,6 +29,7 @@ export function GameScreen({ state, game, cards, act }: Props) {
   const [tab, setTab] = useState<Tab>("bunker");
   const [notice, setNotice] = useState("");
   const mine = game.characters[state.you];
+  const name = (id: string) => state.players.find((p) => p.id === id)?.name ?? "?";
   const myTurn = game.stage === "reveal" && game.turns[0] === state.you;
 
   // Подсказываем нужную вкладку, когда начинается этап. Дальше игрок листает сам
@@ -55,12 +58,14 @@ export function GameScreen({ state, game, cards, act }: Props) {
             onOpen={(category) => run("reveal", { category })}
           />
         )}
+        {mine && <Powers game={game} texts={cards} run={run} name={name} />}
       </div>
       <div className="panel panel-bunker" data-active={tab === "bunker"}>
         <WorldPanel world={game.world} seats={state.capacity} texts={cards} />
       </div>
       <div className="panel panel-table" data-active={tab === "table"}>
         <Table state={state} game={game} texts={cards} run={run} />
+        <Chronicle game={game} texts={cards} name={name} />
       </div>
 
       <nav className="tabs">
