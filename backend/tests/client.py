@@ -36,9 +36,22 @@ class Client:
         message = json.loads(raw)
         if message["type"] == "state":
             self.state = message["state"]
+            self.check_private()
         elif message["type"] == "cards":
             self.cards.update(message["cards"])
         return message
+
+    def check_private(self):
+        """Каждое состояние: у чужих только вскрытые карты, тексты только к видимому."""
+        game = self.state["game"]
+        if not game:
+            return
+        for player_id, cards in game["characters"].items():
+            for card in cards.values():
+                assert card is None or card["open"] or player_id == self.id
+        if game["vote"]:
+            assert set(game["vote"]) == {"kind", "candidates", "runoff", "voted", "mine"}
+        assert self.state["phase"] == "final" or game["world"]["secret"] is None
 
     async def until(self, check):
         while True:

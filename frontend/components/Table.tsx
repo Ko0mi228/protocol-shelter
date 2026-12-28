@@ -1,13 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { describeCard } from "@/lib/cardText";
 import { useI18n } from "@/lib/i18n";
 import { CATEGORIES, type CardTexts, type Game, type RoomState } from "@/lib/types";
 
+type Run = (action: string, fields?: object) => Promise<unknown>;
+
 /** Что известно всем. Свои закрытые карты здесь тоже не показываем: на стол часто смотрят вместе. */
-export function Table({ state, game, texts }: { state: RoomState; game: Game; texts: CardTexts }) {
+export function Table({ state, game, texts, run }: { state: RoomState; game: Game; texts: CardTexts; run: Run }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const [managed, setManaged] = useState<string | null>(null);
+  const canManage = state.you === state.hostId && state.phase === "round";
   return (
     <>
       <h2>{t("table")}</h2>
@@ -15,15 +20,56 @@ export function Table({ state, game, texts }: { state: RoomState; game: Game; te
         {state.players.map((player) => {
           const character = game.characters[player.id];
           const open = CATEGORIES.filter((category) => character?.[category]?.open);
+          const removed = game.removed.includes(player.id);
+          const out = removed || game.exiled.includes(player.id);
+          const speaking = game.stage === "reveal" && game.turns[0] === player.id;
           return (
-            <li key={player.id} className="seat" data-online={player.online}>
+            <li
+              key={player.id}
+              className="seat"
+              data-online={player.online}
+              data-out={out}
+              data-speaking={speaking}
+            >
               <div className="player">
                 <span className="lamp" aria-hidden="true" />
                 <span className="player-name">{player.name}</span>
                 {player.id === state.you && <span className="tag">{t("you")}</span>}
                 {player.id === state.hostId && <span className="tag host">{t("host")}</span>}
-                {!player.online && <span className="tag">{t("offline")}</span>}
+                {speaking && <span className="tag host">{t("speakingTag")}</span>}
+                {game.vote?.voted.includes(player.id) && <span className="tag">{t("votedTag")}</span>}
+                {out && <span className="tag">{t(removed ? "removedTag" : "exiledTag")}</span>}
+                {!player.online && !removed && <span className="tag">{t("offline")}</span>}
+                {canManage && player.id !== state.you && !removed && (
+                  <button
+                    type="button"
+                    className="more"
+                    aria-label={t("manage", { name: player.name })}
+                    aria-expanded={managed === player.id}
+                    onClick={() => setManaged(managed === player.id ? null : player.id)}
+                  >
+                    ⋯
+                  </button>
+                )}
               </div>
+              {canManage && managed === player.id && (
+                <div className="player-actions">
+                  <button
+                    type="button"
+                    className="button quiet"
+                    onClick={() => run("transfer_host", { player: player.id }).then(() => setManaged(null))}
+                  >
+                    {t("makeHost")}
+                  </button>
+                  <button
+                    type="button"
+                    className="button danger"
+                    onClick={() => run("kick", { player: player.id }).then(() => setManaged(null))}
+                  >
+                    {t("kickGame")}
+                  </button>
+                </div>
+              )}
               <div className="slots" role="img" aria-label={t("opened", { n: open.length })}>
                 {CATEGORIES.map((category) => (
                   <span key={category} data-open={open.includes(category)} />

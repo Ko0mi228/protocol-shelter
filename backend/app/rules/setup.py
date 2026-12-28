@@ -36,6 +36,7 @@ def start(room: Room, actor_id: str, content: Content, secret: str, year: int) -
     characters = deal(content, seed, len(room.players), room.settings)
     room.game = Game(
         number=number,
+        capacity=room.capacity(),
         year=year,
         characters=dict(zip((p.id for p in room.players), characters, strict=True)),
         world=make_world(content, seed, 0, room.settings),
@@ -56,6 +57,8 @@ def reroll_world(room: Room, actor_id: str, content: Content, secret: str) -> No
 
 def back_to_lobby(room: Room, actor_id: str) -> None:
     require_host(room, actor_id)
-    if room.phase != "intro":
+    if room.phase not in ("intro", "final") or room.game is None:
         raise GameError("wrong_phase")
+    removed = room.game.removed
+    room.players = [p for p in room.players if p.id not in removed]
     room.phase, room.game = "lobby", None

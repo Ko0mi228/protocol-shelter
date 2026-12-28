@@ -830,3 +830,197 @@ dd {
     display: inline;
   }
 }
+
+/* --- раунд --- */
+
+.stage h1 {
+  margin-bottom: 0.5rem;
+  font-size: clamp(2.5rem, 11vw, 3.5rem);
+}
+
+.stage[data-mine="true"] h1 {
+  color: var(--signal);
+}
+
+.stage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.countdown {
+  font: 700 2rem/1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown[data-low="true"] {
+  color: var(--bad);
+}
+
+.countdown[data-paused="true"] {
+  color: var(--dust);
+}
+
+.timer-bar {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.host-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--seam);
+}
+
+.host-bar .link {
+  text-align: left;
+}
+
+.notice {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.flip {
+  margin: 1rem 0;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: #17201f;
+  animation: flip 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.flip > * {
+  display: block;
+}
+
+.flip :is(.card-label, .card-detail) {
+  color: #56615e;
+}
+
+.flip strong {
+  font: 800 2.25rem/1 var(--display);
+  overflow-wrap: anywhere;
+}
+
+@keyframes flip {
+  from {
+    background: var(--panel);
+    color: transparent;
+    transform: perspective(60rem) rotateX(-90deg);
+  }
+}
+
+.open-card {
+  grid-column: 1 / -1;
+  justify-content: center;
+  margin: 0.625rem 0.5rem 0.25rem 0;
+  min-height: 2.75rem;
+}
+
+.ballot {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.ballot label {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.ballot label:has(:checked) {
+  box-shadow: inset 0 0 0 2px var(--signal);
+}
+
+.ballot input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--signal);
+}
+
+.ballot strong,
+.ballot small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.ballot small {
+  color: var(--dust);
+  font-size: 0.875rem;
+}
+
+.verdict {
+  font: 800 2rem/1.05 var(--display);
+}
+
+.verdict[data-bad="true"] {
+  color: var(--bad);
+}
+
+.tally {
+  margin: 0.25rem 0 1rem;
+}
+
+.tally dt {
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.tally dd {
+  color: var(--dust);
+}
+
+.seat .player {
+  flex-wrap: wrap;
+}
+
+.seat .player-name {
+  flex-basis: 6rem;
+}
+
+.seat[data-out="true"] {
+  opacity: 0.6;
+}
+
+.seat[data-speaking="true"] .slots span {
+  outline: 1px solid var(--signal);
+}
+
+@media (min-width: 60rem) {
+  /* После вводной стол важнее бункера */
+  .game:not([data-phase="intro"]) .panel-table {
+    grid-row: 2;
+    margin-bottom: 2rem;
+  }
+
+  .game:not([data-phase="intro"]) .panel-bunker {
+    grid-row: 3;
+  }
+
+  .ballot {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ballot .button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip {
+    animation: none;
+  }
+}

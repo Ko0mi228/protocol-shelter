@@ -69,7 +69,7 @@ def require_host(room: Room, actor_id: str) -> None:
         raise GameError("host_only")
 
 
-def _other_player(room: Room, actor_id: str, target_id: object) -> Player:
+def other_player(room: Room, actor_id: str, target_id: object) -> Player:
     target = room.player(target_id) if isinstance(target_id, str) else None
     if target is None:
         raise GameError("no_such_player")
@@ -92,12 +92,15 @@ def kick(room: Room, actor_id: str, target_id: object) -> None:
     require_host(room, actor_id)
     if room.phase != "lobby":
         raise GameError("already_started")
-    room.players.remove(_other_player(room, actor_id, target_id))
+    room.players.remove(other_player(room, actor_id, target_id))
 
 
 def transfer_host(room: Room, actor_id: str, target_id: object) -> None:
     require_host(room, actor_id)
-    room.host_id = _other_player(room, actor_id, target_id).id
+    target = other_player(room, actor_id, target_id)
+    if room.game and target.id in room.game.removed:
+        raise GameError("no_such_player")
+    room.host_id = target.id
 
 
 def claim_host(room: Room, actor_id: str, *, host_gone: bool) -> None:

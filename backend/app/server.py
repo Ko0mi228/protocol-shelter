@@ -20,7 +20,7 @@ from .content import load_content
 from .db import Database
 from .ratelimit import SlidingWindow, client_key
 from .rooms import (
-    CLOSE_BAD_TOKEN, CLOSE_ROOM_GONE, CLOSE_TOO_MANY, CLOSE_TRY_LATER, HOST_GRACE, RoomManager,
+    CLOSE_BAD_TOKEN, CLOSE_REMOVED, CLOSE_ROOM_GONE, CLOSE_TOO_MANY, CLOSE_TRY_LATER, HOST_GRACE, RoomManager,
 )
 from .rules.errors import GameError
 from .rules.lobby import find_by_token
@@ -190,6 +190,9 @@ def create_app(
             if live is None or player is None:
                 failed_codes.hit(key)
                 await ws.close(CLOSE_BAD_TOKEN if live else CLOSE_ROOM_GONE)
+                return
+            if live.room.game and player.id in live.room.game.removed:
+                await ws.close(CLOSE_REMOVED)
                 return
         except TimeoutError:
             await ws.close(CLOSE_TRY_LATER)

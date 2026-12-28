@@ -17,6 +17,7 @@ from fastapi import WebSocket
 from .content import Content
 from .rules import lobby, setup
 from .rules.errors import GameError
+from .rules.play import Play
 from .rules.state import Player, Room
 from .store import RoomStore, StoreUnavailable
 from .view import card_text, view_for, visible_ids
@@ -110,7 +111,7 @@ class LiveRoom:
         )
 
     def view(self, player_id: str) -> dict:
-        return view_for(self.room, player_id, self.online(), self.host_gone())
+        return view_for(self.room, player_id, self.online(), self.host_gone(), time.time())
 
     def broadcast(self) -> None:
         for connection in self.connections:
@@ -284,8 +285,22 @@ class RoomManager:
         match message.get("action"):
             case "set_settings":
                 lobby.set_settings(room, actor, message.get("settings"))
+            case "kick" if room.game:
+                Play(room, time.time()).kick(actor, message.get("player"))
             case "kick":
                 lobby.kick(room, actor, message.get("player"))
+            case "next":
+                Play(room, time.time()).next(actor, message.get("step"))
+            case "reveal":
+                Play(room, time.time()).reveal(actor, message.get("category"))
+            case "end_turn":
+                Play(room, time.time()).end_turn(actor)
+            case "ballot":
+                Play(room, time.time()).ballot(actor, message.get("choice"), message.get("step"))
+            case "timer":
+                Play(room, time.time()).timer(actor, message.get("command"))
+            case "undo":
+                Play(room, time.time()).undo(actor)
             case "transfer_host":
                 lobby.transfer_host(room, actor, message.get("player"))
                 live.watch_host()
@@ -303,7 +318,8 @@ class RoomManager:
             case _:
                 raise GameError("unknown_action")
 
-        present = {p.id for p in room.players}
+        removed = room.game.removed if room.game else []
+        present = {p.id for p in room.players} - set(removed)
         for gone in [c for c in live.connections if c.player_id not in present]:
             live.connections.remove(gone)
             gone.close(CLOSE_REMOVED)

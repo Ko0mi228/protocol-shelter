@@ -40,7 +40,46 @@ export type World = {
   secret: string | null;
 };
 
-export type Game = { number: number; world: World; characters: Record<string, Character> };
+export type Vote = {
+  kind: "poll" | "exile";
+  candidates: string[];
+  runoff: boolean;
+  voted: string[];
+  mine: string | null;
+};
+export type VoteResult = {
+  round: number;
+  kind: "poll" | "exile";
+  ballots: Record<string, string>;
+  firstBallots: Record<string, string> | null;
+  accepted: boolean | null;
+  exiled: string | null;
+  byLot: boolean;
+};
+export type Timer = { left: number; total: number; paused: boolean };
+export type NextAction =
+  | "start_round" | "skip_turn" | "poll" | "vote" | "close_vote" | "next_round" | "final";
+
+export type Game = {
+  number: number;
+  world: World;
+  characters: Record<string, Character>;
+  round: number;
+  stage: "reveal" | "discussion" | "vote" | "result" | null;
+  step: number;
+  turns: string[];
+  cardsToOpen: number;
+  mustOpen: Category | null;
+  lastReveal: { player: string; category: Category } | null;
+  exiled: string[];
+  removed: string[];
+  toRemove: number;
+  vote: Vote | null;
+  results: VoteResult[];
+  timer: Timer | null;
+  nextAction: NextAction | null;
+  undo: { label: "reveal" | "turn" | "stage" | "vote" | "kick"; player: string | null } | null;
+};
 
 export type LocalText = { ru: string; uk: string };
 export type CardText = {
@@ -57,7 +96,7 @@ export type CardTexts = Record<string, CardText>;
 
 export type RoomState = {
   code: string;
-  phase: "lobby" | "intro";
+  phase: "lobby" | "intro" | "round" | "final";
   you: string;
   hostId: string;
   hostClaimable: boolean;

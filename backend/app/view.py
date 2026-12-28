@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 from .content import Content
-from .rules.state import CardState, Character, Room, World
+from .rules.play import Play
+from .rules.state import CardState, Character, Game, Room, VoteResult, World
 
 
-def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool) -> dict:
+def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool, now: float) -> dict:
     view = {
         "code": room.code,
         "phase": room.phase,
@@ -35,6 +36,7 @@ def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool)
     if room.game:
         view["game"] = {
             "number": room.game.number,
+            **_progress(room, room.game, viewer_id, now),
             "world": _world(room.game.world),
             "characters": {
                 player_id: _character(character, mine=player_id == viewer_id)
@@ -42,6 +44,55 @@ def view_for(room: Room, viewer_id: str, online: set[str], host_claimable: bool)
             },
         }
     return view
+
+
+def _progress(room: Room, game: Game, viewer_id: str, now: float) -> dict:
+    play = Play(room, now)
+    vote, timer = game.vote, game.timer
+    is_host = viewer_id == room.host_id
+    return {
+        "round": game.round,
+        "stage": game.stage,
+        "step": game.step,
+        "turns": game.turns,
+        "cardsToOpen": play.cards_to_open(),
+        "mustOpen": play.must_open(),
+        "lastReveal": game.last_reveal.model_dump() if game.last_reveal else None,
+        "exiled": game.exiled,
+        "removed": game.removed,
+        "toRemove": max(0, game.to_remove()),
+        # Кто проголосовал, видно всем. За кого, видно только самому игроку
+        "vote": vote and {
+            "kind": vote.kind,
+            "candidates": vote.candidates,
+            "runoff": vote.runoff,
+            "voted": sorted(vote.ballots),
+            "mine": vote.ballots.get(viewer_id),
+        },
+        "results": [_result(result) for result in game.results],
+        "timer": timer and {
+            "left": round(timer.remaining(now), 1),
+            "total": timer.total,
+            "paused": timer.ends_at is None,
+        },
+        "nextAction": play.next_action() if is_host else None,
+        "undo": (
+            {"label": game.history[-1].label, "player": game.history[-1].player}
+            if is_host and game.history else None
+        ),
+    }
+
+
+def _result(result: VoteResult) -> dict:
+    return {
+        "round": result.round,
+        "kind": result.kind,
+        "ballots": result.ballots,
+        "firstBallots": result.first_ballots,
+        "accepted": result.accepted,
+        "exiled": result.exiled,
+        "byLot": result.by_lot,
+    }
 
 
 def _card(card: CardState) -> dict:

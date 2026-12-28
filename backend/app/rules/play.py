@@ -1,0 +1,325 @@
+"""Ход партии: раунды, вскрытие, голосование, таймер, отмена."""
+
+from __future__ import annotations
+
+import secrets
+from collections import Counter
+from random import Random
+
+from ..content import CATEGORIES
+from .errors import GameError
+from .lobby import other_player, require_host
+from .schedule import first_round_poll, plan_exiles, reveals_in_round
+from .state import Checkpoint, Game, Reveal, Room, Timer, Vote, VoteResult
+
+HISTORY_LIMIT = 5
+TIMER_STEP = 30
+TIMER_MAX = 3600
+
+
+class Play:
+    """Действия над идущей партией. `now` и `rng` передаются снаружи ради тестов."""
+
+    def __init__(self, room: Room, now: float, rng: Random | None = None):
+        if room.game is None:
+            raise GameError("wrong_phase")
+        self.room, self.game, self.now = room, room.game, now
+        self.rng = rng or secrets.SystemRandom()
+
+    # --- что происходит сейчас ---
+
+    @property
+    def speaker(self) -> str | None:
+        return self.game.turns[0] if self.game.stage == "reveal" and self.game.turns else None
+
+    def closed(self, player_id: str) -> list[str]:
+        cards = self.game.characters[player_id].cards
+        return [c for c in CATEGORIES if not cards[c].open]
+
+    def cards_to_open(self) -> int:
+        """Сколько карт говорящий ещё должен вскрыть на этом ходу."""
+        if self.speaker is None:
+            return 0
+        quota = reveals_in_round(len(self.game.characters), self.game.round)
+        return max(0, min(quota - self.game.opened_this_turn, len(self.closed(self.speaker))))
+
+    def must_open(self) -> str | None:
+        """Профессия обязательна в первом раунде: последнюю карту хода уже не выбрать."""
+        if self.game.round == 1 and self.cards_to_open() == 1 and "profession" in self.closed(self.speaker):
+            return "profession"
+        return None
+
+    def next_action(self) -> str | None:
+        """Что сделает кнопка ведущего «дальше»."""
+        game = self.game
+        if self.room.phase == "intro":
+            return "start_round"
+        if self.room.phase != "round":
+            return None
+        match game.stage:
+            case "reveal":
+                return "skip_turn"
+            case "discussion":
+                if game.round > 1:
+                    return "vote"
+                return "poll" if first_round_poll(len(game.characters)) else "next_round"
+            case "vote":
+                return "close_vote"
+        if game.to_remove() <= 0:
+            return "final"
+        last = game.results[-1]
+        if (last.kind == "poll" and last.accepted) or game.votes_left > 0:
+            return "vote"
+        return "next_round"
+
+    # --- таймер ---
+
+    def _set_timer(self, seconds: int) -> None:
+        self.game.timer = Timer(total=seconds, ends_at=self.now + seconds) if seconds else None
+
+    def timer(self, actor: str, command: object) -> None:
+        require_host(self.room, actor)
+        timer = self.game.timer
+        if self.room.phase != "round" or timer is None:
+            raise GameError("no_timer")
+        left = timer.remaining(self.now)
+        match command:
+            case "pause":
+                timer.left, timer.ends_at = left, None
+            case "resume":
+                if timer.ends_at is None:
+                    timer.ends_at = self.now + left
+            case "add":
+                left = min(left + TIMER_STEP, TIMER_MAX)
+                timer.total = max(timer.total, round(left))
+                if timer.ends_at is None:
+                    timer.left = left
+                else:
+                    timer.ends_at = self.now + left
+            case _:
+                raise GameError("unknown_action")
+
+    # --- отмена ---
+
+    def _checkpoint(self, label: str, player: str | None = None) -> None:
+        saved = self.game.model_copy(deep=True)
+        if saved.timer:
+            saved.timer.left, saved.timer.ends_at = saved.timer.remaining(self.now), None
+        if label == "vote" and saved.vote:
+            # Голоса уже видны всем, поэтому после отмены голосуют заново
+            saved.vote.ballots = {}
+        snapshot = saved.model_dump_json(exclude={"history"})
+        self.game.history.append(Checkpoint(label=label, player=player, snapshot=snapshot))
+        del self.game.history[:-HISTORY_LIMIT]
+
+    def undo(self, actor: str) -> None:
+        require_host(self.room, actor)
+        if not self.game.history:
+            raise GameError("nothing_to_undo")
+        *history, last = self.game.history
+        restored = Game.model_validate_json(last.snapshot)
+        restored.history = history
+        restored.step = self.game.step + 1
+        self.room.game = self.game = restored
+        self.room.phase = "round" if restored.round else "intro"
+
+    # --- смена этапов ---
+
+    def _enter(self, stage: str, seconds: int = 0) -> None:
+        self.game.stage = stage
+        self.game.step += 1
+        self._set_timer(seconds)
+
+    def _start_round(self) -> None:
+        game = self.game
+        game.round += 1
+        self.room.phase = "round"
+        game.vote, game.votes_left, game.last_reveal = None, 0, None
+        order = list(game.characters)
+        shift = (game.round - 1) % len(order)
+        alive = set(game.alive())
+        # Кому вскрывать нечего (только в добавленных раундах), тот ход пропускает
+        game.turns = [p for p in order[shift:] + order[:shift] if p in alive and self.closed(p)]
+        self._start_turn()
+
+    def _start_turn(self) -> None:
+        self.game.opened_this_turn = 0
+        if self.game.turns:
+            self._enter("reveal", self.room.settings.speech_seconds)
+        else:
+            self._enter("discussion", self.room.settings.discussion_seconds)
+
+    def _finish_turn(self) -> None:
+        self.game.turns.pop(0)
+        self._start_turn()
+
+    def _open_vote(self, kind: str) -> None:
+        self.game.vote = Vote(kind=kind, candidates=self.game.alive() if kind == "exile" else [])
+        self._enter("vote")
+
+    def _open_exile_vote(self) -> None:
+        game = self.game
+        if game.votes_left <= 0:
+            plan = plan_exiles(
+                game.to_remove(), game.round, double_second_round=game.first_round_skipped
+            )
+            game.votes_left = plan[0]
+        self._open_vote("exile")
+
+    def _finish_game(self) -> None:
+        game = self.game
+        for character in game.characters.values():
+            for card in character.cards.values():
+                card.open = True
+        game.world.secret_open = True
+        game.vote, game.turns, game.timer = None, [], None
+        game.step += 1
+        self.room.phase = "final"
+
+    def next(self, actor: str, step: object) -> None:
+        """Кнопка ведущего «дальше». `step` отсекает второе нажатие подряд."""
+        require_host(self.room, actor)
+        action = self.next_action()
+        if action is None:
+            raise GameError("wrong_phase")
+        if step != self.game.step:
+            raise GameError("already_moved")
+        if action == "close_vote":
+            if self.game.vote.kind == "exile" and not self.game.vote.ballots:
+                raise GameError("no_ballots")
+            self._resolve()
+            return
+        self._checkpoint("turn" if action == "skip_turn" else "stage", self.speaker)
+        match action:
+            case "start_round" | "next_round":
+                self._start_round()
+            case "skip_turn":
+                self._open_missing()
+                self._finish_turn()
+            case "poll":
+                self._open_vote("poll")
+            case "vote":
+                self._open_exile_vote()
+            case "final":
+                self._finish_game()
+
+    # --- вскрытие ---
+
+    def _open(self, player_id: str, category: str) -> None:
+        self.game.characters[player_id].cards[category].open = True
+        self.game.opened_this_turn += 1
+        self.game.last_reveal = Reveal(player=player_id, category=category)
+
+    def _open_missing(self) -> None:
+        while self.cards_to_open() > 0:
+            closed = self.closed(self.speaker)
+            first = self.game.round == 1 and "profession" in closed
+            self._open(self.speaker, "profession" if first else self.rng.choice(closed))
+
+    def reveal(self, actor: str, category: object) -> None:
+        if self.speaker != actor:
+            raise GameError("not_your_turn")
+        if self.cards_to_open() <= 0:
+            raise GameError("enough_cards")
+        if category not in self.closed(actor):
+            raise GameError("no_such_card")
+        if self.must_open() not in (None, category):
+            raise GameError("profession_first")
+        self._checkpoint("reveal", actor)
+        self._open(actor, category)
+
+    def end_turn(self, actor: str) -> None:
+        if self.speaker != actor:
+            raise GameError("not_your_turn")
+        if self.cards_to_open() > 0:
+            raise GameError("open_cards_first")
+        self._checkpoint("turn", actor)
+        self._finish_turn()
+
+    # --- голосование ---
+
+    def ballot(self, actor: str, choice: object, step: object) -> None:
+        vote = self.game.vote
+        if self.game.stage != "vote" or vote is None:
+            raise GameError("wrong_phase")
+        # Голос, отправленный до переголосования, не должен попасть в него
+        if step != self.game.step:
+            raise GameError("already_moved")
+        if actor not in self.game.alive():
+            raise GameError("exiled_cannot_vote")
+        if choice == actor:
+            raise GameError("not_yourself")
+        if choice not in (("yes", "no") if vote.kind == "poll" else vote.candidates):
+            raise GameError("no_such_player")
+        vote.ballots[actor] = choice
+        if len(vote.ballots) == len(self.game.alive()):
+            self._resolve()
+
+    def _resolve(self) -> None:
+        game, vote = self.game, self.game.vote
+        self._checkpoint("vote")
+        count = Counter(vote.ballots.values())
+        if vote.kind == "poll":
+            accepted = count["yes"] > count["no"]
+            game.first_round_skipped = not accepted
+            game.results.append(
+                VoteResult(round=game.round, kind="poll", ballots=vote.ballots, accepted=accepted)
+            )
+            game.vote = None
+            self._enter("result")
+            return
+
+        most = max(count.values())
+        leaders = [p for p in vote.candidates if count[p] == most]
+        if len(leaders) > 1 and not vote.runoff:
+            game.results.append(VoteResult(round=game.round, kind="exile", ballots=vote.ballots))
+            game.vote = Vote(kind="exile", candidates=leaders, runoff=True)
+            self._enter("vote")
+            return
+        loser = self.rng.choice(leaders)
+        result = VoteResult(
+            round=game.round, kind="exile", ballots=vote.ballots, exiled=loser, by_lot=len(leaders) > 1
+        )
+        if vote.runoff:
+            result.first_ballots = game.results.pop().ballots
+        game.results.append(result)
+        game.exiled.append(loser)
+        game.votes_left -= 1
+        game.vote = None
+        self._enter("result")
+
+    # --- выбывание без голосования ---
+
+    def kick(self, actor: str, target_id: object) -> None:
+        require_host(self.room, actor)
+        target = other_player(self.room, actor, target_id).id
+        game = self.game
+        if target in game.removed:
+            raise GameError("no_such_player")
+        if self.room.phase == "intro":
+            # Раздача зависит от числа игроков, поэтому сначала в лобби
+            raise GameError("lobby_first")
+        was_alive, was_speaking = target in game.alive(), self.speaker == target
+        self._checkpoint("kick", target)
+        game.removed.append(target)
+        if self.room.phase == "final" or not was_alive:
+            return
+        game.turns = [p for p in game.turns if p != target]
+        if game.to_remove() <= 0:
+            self._finish_game()
+        elif was_speaking:
+            self._start_turn()
+        elif game.stage == "vote":
+            self._drop_from_vote(target)
+
+    def _drop_from_vote(self, target: str) -> None:
+        vote = self.game.vote
+        if vote.kind == "exile" and target in vote.candidates:
+            # Голоса могли быть за него: честнее проголосовать заново
+            if vote.runoff:
+                self.game.results.pop()
+            self._open_vote("exile")
+            return
+        vote.ballots.pop(target, None)
+        if len(vote.ballots) == len(self.game.alive()):
+            self._resolve()

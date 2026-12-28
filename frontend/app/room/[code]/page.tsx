@@ -20,10 +20,16 @@ export default function RoomPage() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const { state, cards, online, ended, act, reopen } = useRoom(session ?? null);
   const leaving = useRef(false);
+  const inGame = useRef(false);
 
   useEffect(() => setSession(getSession(code)), [code]);
   useEffect(() => {
-    if (ended && ended !== "other_tab") forgetSession(code);
+    if (state) inGame.current = state.game !== null;
+  }, [state]);
+  useEffect(() => {
+    // Удаление посреди партии ведущий может отменить, поэтому место пока помним
+    const mayReturn = ended === "other_tab" || (ended === "removed" && inGame.current);
+    if (ended && !mayReturn) forgetSession(code);
     if (ended === "bad_token") setSession(null);
   }, [ended, code]);
 
@@ -57,9 +63,9 @@ export default function RoomPage() {
       <main className="page">
         <h1>{t(title[ended])}</h1>
         <div className="actions">
-          {ended === "other_tab" && (
+          {(ended === "other_tab" || (ended === "removed" && inGame.current)) && (
             <button type="button" className="button" onClick={reopen}>
-              {t("playHere")}
+              {t(ended === "other_tab" ? "playHere" : "tryReturn")}
             </button>
           )}
           <Link href="/">{t("back")}</Link>

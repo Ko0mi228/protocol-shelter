@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { CardTexts, Game, RoomState } from "@/lib/types";
 import { MyCharacter } from "./MyCharacter";
+import { StagePanel } from "./StagePanel";
 import { Table } from "./Table";
 import { WorldPanel } from "./WorldPanel";
 
@@ -19,49 +20,47 @@ const TABS = [
   ["me", "tabMe"],
   ["table", "tabTable"],
 ] as const;
+type Tab = (typeof TABS)[number][0];
 
 export function GameScreen({ state, game, cards, act }: Props) {
   const { t, error } = useI18n();
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("bunker");
+  const [tab, setTab] = useState<Tab>("bunker");
   const [notice, setNotice] = useState("");
-  const isHost = state.you === state.hostId;
   const mine = game.characters[state.you];
+  const myTurn = game.stage === "reveal" && game.turns[0] === state.you;
 
-  const run = async (action: string) => {
-    const problem = await act(action);
+  // Подсказываем нужную вкладку, когда начинается этап. Дальше игрок листает сам
+  useEffect(() => {
+    if (myTurn) setTab("me");
+    else if (state.phase !== "intro") setTab("table");
+  }, [myTurn, state.phase, game.round]);
+
+  const run = async (action: string, fields?: object) => {
+    const problem = await act(action, fields);
     setNotice(problem ? error(problem) : "");
+    return problem;
   };
 
   return (
-    <main className="game">
-      <section className="stage">
-        <p>{t(isHost ? "introHost" : "introGuest")}</p>
-        <p className="muted">{t("roundsSoon")}</p>
-        {isHost && (
-          <div className="player-actions">
-            <button type="button" className="button quiet" onClick={() => run("reroll_world")}>
-              {t("rerollWorld")}
-            </button>
-            <button type="button" className="button quiet" onClick={() => run("back_to_lobby")}>
-              {t("backToLobby")}
-            </button>
-          </div>
-        )}
-        {state.hostClaimable && (
-          <button type="button" className="button" onClick={() => run("claim_host")}>
-            {t("claimHost")}
-          </button>
-        )}
-      </section>
+    <main className="game" data-phase={state.phase}>
+      <StagePanel state={state} game={game} texts={cards} run={run} />
 
       <div className="panel panel-me" data-active={tab === "me"}>
-        {mine && <MyCharacter character={mine} texts={cards} />}
+        {mine && (
+          <MyCharacter
+            character={mine}
+            texts={cards}
+            canOpen={myTurn && game.cardsToOpen > 0}
+            mustOpen={game.mustOpen}
+            onOpen={(category) => run("reveal", { category })}
+          />
+        )}
       </div>
       <div className="panel panel-bunker" data-active={tab === "bunker"}>
         <WorldPanel world={game.world} seats={state.capacity} texts={cards} />
       </div>
       <div className="panel panel-table" data-active={tab === "table"}>
-        <Table state={state} game={game} texts={cards} />
+        <Table state={state} game={game} texts={cards} run={run} />
       </div>
 
       <nav className="tabs">
@@ -70,10 +69,7 @@ export function GameScreen({ state, game, cards, act }: Props) {
             key={key}
             type="button"
             aria-current={tab === key ? "page" : undefined}
-            onClick={() => {
-              setTab(key);
-              window.scrollTo(0, 0);
-            }}
+            onClick={() => setTab(key)}
           >
             {t(label)}
           </button>

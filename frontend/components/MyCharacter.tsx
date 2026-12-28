@@ -6,7 +6,16 @@ import { useI18n } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import { CATEGORIES, type CardTexts, type Category, type Character } from "@/lib/types";
 
-export function MyCharacter({ character, texts }: { character: Character; texts: CardTexts }) {
+type Props = {
+  character: Character;
+  texts: CardTexts;
+  /** Идёт ход этого игрока, и карту можно вскрыть */
+  canOpen: boolean;
+  mustOpen: Category | null;
+  onOpen: (category: Category) => void;
+};
+
+export function MyCharacter({ character, texts, canOpen, mustOpen, onOpen }: Props) {
   const i18n = useI18n();
   const { t, local } = i18n;
   const [open, setOpen] = useState<Category | null>(null);
@@ -30,7 +39,8 @@ export function MyCharacter({ character, texts }: { character: Character; texts:
     <>
       <h2>{t("myCharacter")}</h2>
       <p className="muted">
-        {t("onlyYou")} <span className="desk-only">{t("helpKey")}</span>
+        {t("onlyYou")}{" "}
+        <span className="desk-only">{t("helpKey")}</span>
       </p>
       <ul className="cards">
         {CATEGORIES.map((category) => {
@@ -66,6 +76,17 @@ export function MyCharacter({ character, texts }: { character: Character; texts:
                   onClick={() => toggle(category)}
                 >
                   ?
+                </button>
+              )}
+              {canOpen && !card.open && (
+                <button
+                  type="button"
+                  className="button open-card"
+                  disabled={mustOpen !== null && mustOpen !== category}
+                  aria-label={`${t("openCard")}: ${t(`cat_${category}`)}`}
+                  onClick={() => onOpen(category)}
+                >
+                  {t("openCard")}
                 </button>
               )}
               {text?.help && open === category && (
