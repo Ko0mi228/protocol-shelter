@@ -51,6 +51,14 @@ class Client:
                 assert card is None or card["open"] or player_id == self.id
         if game["vote"]:
             assert set(game["vote"]) == {"kind", "candidates", "runoff", "voters", "voted", "mine", "choices"}
+        if story := game["epilogue"]:
+            # Главы, которые ведущий ещё не открыл, клиенту не приходят
+            assert self.state["phase"] == "final"
+            for fate in (story["inside"], story["outside"]):
+                if fate:
+                    assert len(fate["chapters"]) == min(story["shown"], 4)
+                    assert (fate["verdict"] is None) == (story["shown"] < 5)
+            assert story["shown"] == 5 or not story["awards"]
         told = self.state["phase"] == "final" or any(e["outcome"] == "secret" for e in game["log"])
         assert told or game["world"]["secret"] is None
 

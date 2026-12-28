@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from ..content import CATEGORIES, Content
+from .epilogue import STEPS, Writer
 from .errors import GameError
 from .lobby import other_player, require_host
 from .rng import Stream, derive
@@ -61,6 +62,8 @@ class Play:
         game = self.game
         if self.room.phase == "intro":
             return "start_round"
+        if self.room.phase == "final" and game.epilogue and game.epilogue.shown < STEPS:
+            return "epilogue"
         if self.room.phase != "round":
             return None
         match game.stage:
@@ -225,6 +228,7 @@ class Play:
                 card.open = True
         game.world.secret_open = True
         game.vote, game.turns, game.timer = None, [], None
+        game.epilogue = Writer(self.room, self.content).write()
         game.step += 1
         self.room.phase = "final"
 
@@ -236,6 +240,11 @@ class Play:
             raise GameError("wrong_phase")
         if step != self.game.step:
             raise GameError("already_moved")
+        if action == "epilogue":
+            # Без записи в историю: «отменить» в финале по-прежнему открывает двери
+            self.game.epilogue.shown += 1
+            self.game.step += 1
+            return
         if action == "close_vote":
             if self.game.vote.kind == "exile" and not self.game.vote.ballots:
                 raise GameError("no_ballots")

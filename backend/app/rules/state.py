@@ -144,6 +144,48 @@ class Offer(BaseModel):
     target: str
 
 
+class Line(BaseModel):
+    """Готовая фраза на двух языках."""
+
+    ru: str
+    uk: str
+    mood: Literal["good", "bad"] | None = None
+
+
+class Chapter(BaseModel):
+    months: int
+    # Шанс дожить до этого срока, в процентах
+    chance: int
+    lines: list[Line]
+
+
+class Fate(BaseModel):
+    """Судьба тех, кто внутри, или тех, кто снаружи."""
+
+    players: list[str]
+    chapters: list[Chapter]
+    verdict: Line
+    # Чего хватало и чего нет: от 1 до 5
+    needs: dict[str, int]
+
+
+class Award(BaseModel):
+    id: str
+    player: str
+    title: Line
+    text: Line
+
+
+class Epilogue(BaseModel):
+    """Считается один раз, когда закрылись двери. Главы открывает ведущий."""
+
+    shown: int = 0
+    inside: Fate | None = None
+    outside: Fate | None = None
+    summary: list[Line] = []
+    awards: list[Award] = []
+
+
 class Reveal(BaseModel):
     player: str
     category: str
@@ -222,6 +264,7 @@ class Game(BaseModel):
     # Закреплено прогнозом радиста или событием снаружи, чтобы прогноз сбылся
     next_event: str | None = None
     outside_used: list[str] = []
+    epilogue: Epilogue | None = None
     history: list[Checkpoint] = []
 
     @model_validator(mode="after")

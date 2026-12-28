@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 from .content import Content
+from .rules.epilogue import STEPS
 from .rules.play import Play
 from .rules.powers import Powers
-from .rules.state import CardState, Character, Game, Room, VoteResult, World
+from .rules.state import CardState, Character, Epilogue, Fate, Game, Room, VoteResult, World
 
 
 def view_for(
@@ -41,6 +42,7 @@ def view_for(
             **_progress(room, room.game, viewer_id, now, content),
             **_powers(room, room.game, viewer_id, now, content),
             "world": _world(room.game.world),
+            "epilogue": _epilogue(room.game.epilogue) if room.phase == "final" else None,
             "characters": {
                 player_id: _character(character, mine=player_id == viewer_id)
                 for player_id, character in room.game.characters.items()
@@ -164,6 +166,35 @@ def _character(character: Character, *, mine: bool) -> dict:
     return {
         category: _card(card) if mine or card.open else None
         for category, card in character.cards.items()
+    }
+
+
+def _epilogue(epilogue: Epilogue | None) -> dict | None:
+    """Только открытые ведущим главы: чем всё кончится, заранее не узнать."""
+    if epilogue is None:
+        return None
+    done = epilogue.shown >= STEPS
+
+    def fate(side: Fate | None) -> dict | None:
+        return side and {
+            "players": side.players,
+            "chapters": [
+                {"months": c.months, "chance": c.chance, "lines": [line.model_dump() for line in c.lines]}
+                for c in side.chapters[: epilogue.shown]
+            ],
+            "verdict": side.verdict.model_dump() if done else None,
+            "needs": side.needs if done else None,
+        }
+
+    return {
+        "shown": epilogue.shown,
+        "inside": fate(epilogue.inside),
+        "outside": fate(epilogue.outside),
+        "summary": [line.model_dump() for line in epilogue.summary] if done else [],
+        "awards": [
+            {"id": a.id, "player": a.player, "title": a.title.model_dump(), "text": a.text.model_dump()}
+            for a in epilogue.awards
+        ] if done else [],
     }
 
 

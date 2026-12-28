@@ -53,7 +53,30 @@ def problems(content) -> list[str]:
                 found.append(f"{category}: только {least} карт при {humor}")
         if len(pool(content, "special", settings)) < PLAYERS * 2:
             found.append(f"special: меньше {PLAYERS * 2} карт при {humor}")
-    return found
+    return found + tale_problems(content)
+
+
+def tale_problems(content) -> list[str]:
+    """Любая карта с тегами может попасть в эпилог, и ни одна ситуация не остаётся без слов."""
+    found = []
+    tales = [t for t in content.tales if t.tone == "family"]
+    beats = {(t.key, c, side) for t in tales if t.kind == "beat" for c in t.source for side in ("in", "out") if t.side in (None, side)}
+    for category in CATEGORIES:
+        found += [
+            f"эпилог: нет фразы для карты {card.id} ({side})"
+            for card in content.by_category.get(category, []) for side in ("in", "out")
+            if card.tags and not card.blank and not any((tag, category, side) in beats for tag in card.tags)
+        ]
+    keys = {(t.kind, t.key, t.side) for t in tales}
+    needed = [("open", k, s) for k in ("good", "mid", "bad") for s in ("in", "out")]
+    needed += [("open", k, "in") for k in ("food_out", "water_out", "door", "free_good", "free_bad", "wait")]
+    needed += [("verdict", k, s) for k in ("great", "good", "thin", "dead") for s in ("in", "out")]
+    needed += [("verdict", "dead_free", "in"), ("birth", "", "in"), ("birth", "", "out"), ("threat", "", "out")]
+    needed += [(kind, mood, "in") for kind in ("secret", "feature") for mood in ("good", "bad")]
+    needed += [("compare", k, None) for k in ("in", "out", "same", "kids", "no_kids")]
+    needed += [("cure", "", None), ("baby", "", None)]
+    needed += [("prize", c, None) for c in CATEGORIES if c not in ("biology", "health")]
+    return found + [f"эпилог: нет фразы {key}" for key in needed if key not in keys]
 
 
 def main() -> int:

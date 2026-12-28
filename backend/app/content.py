@@ -283,8 +283,41 @@ class Card(Strict):
         return ABILITIES.get(self.ability) if self.ability else None
 
 
+# Что можно подставить в тексты эпилога
+TALE_WORDS = {"who", "other", "card", "threat", "months", "years", "n", "m"}
+
+
+class Tale(Strict):
+    """Заготовка фразы эпилога. Имена и вещи подставляет rules/epilogue.py."""
+
+    kind: Literal[
+        "beat", "cure", "birth", "baby", "secret", "feature", "threat", "open", "verdict", "compare",
+        "award", "prize",
+    ]
+    # У beat это тег карты, у остальных условие или код награды
+    key: str = ""
+    # Для карт каких категорий подходит beat
+    source: list[str] = []
+    side: Literal["in", "out"] | None = None
+    tone: Literal["family", "dark", "adult"] = "family"
+    title: Text | None = None
+    text: Text
+
+    @model_validator(mode="after")
+    def check(self):
+        words = [set(re.findall(r"\{(\w*)\}", t)) for t in (self.text.ru, self.text.uk)]
+        if words[0] != words[1] or words[0] - TALE_WORDS:
+            raise ValueError(f"подстановки не совпадают или неизвестны: {self.text.ru}")
+        if self.kind == "beat" and (self.key not in TAGS or not self.source or set(self.source) - set(CATEGORIES)):
+            raise ValueError(f"фразе нужны тег и категории карт: {self.text.ru}")
+        if self.kind in ("award", "prize") and not self.title:
+            raise ValueError(f"награде нужно название: {self.key}")
+        return self
+
+
 class Content:
-    def __init__(self, cards: list[Card]):
+    def __init__(self, cards: list[Card], tales: list[Tale] = ()):
+        self.tales = list(tales)
         self.cards: dict[str, Card] = {}
         for card in cards:
             if card.id in self.cards:
@@ -310,4 +343,8 @@ def load_content(directory: Path = CONTENT_DIR) -> Content:
             except ValidationError as exc:
                 reasons = "; ".join(e["msg"] for e in exc.errors())
                 raise ContentError(f"{path.name}, {raw.get('id')}: {reasons}") from None
-    return Content(cards)
+    try:
+        tales = [Tale.model_validate(raw) for raw in json.loads((directory / "epilogue.json").read_text("utf-8"))]
+    except ValidationError as exc:
+        raise ContentError(f"epilogue.json: {'; '.join(e['msg'] for e in exc.errors())}") from None
+    return Content(cards, tales)

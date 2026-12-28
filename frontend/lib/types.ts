@@ -102,10 +102,31 @@ export type Note = {
 };
 export type Timer = { left: number; total: number; paused: boolean };
 export type NextAction =
-  | "start_round" | "skip_turn" | "poll" | "vote" | "close_vote" | "next_round" | "final";
+  | "start_round" | "skip_turn" | "poll" | "vote" | "close_vote" | "next_round" | "final" | "epilogue";
+
+/** Фраза, которую сервер уже собрал на двух языках */
+export type Line = { ru: string; uk: string; mood: "good" | "bad" | null };
+export const NEEDS = ["food", "water", "health", "tech", "peace", "safety"] as const;
+export type Fate = {
+  players: string[];
+  chapters: { months: number; chance: number; lines: Line[] }[];
+  /** Приходят вместе с последней главой */
+  verdict: Line | null;
+  needs: Record<(typeof NEEDS)[number], number> | null;
+};
+export type Epilogue = {
+  /** Сколько глав открыл ведущий. 5 = показан итог с наградами */
+  shown: number;
+  inside: Fate | null;
+  outside: Fate | null;
+  summary: Line[];
+  awards: { id: string; player: string; title: Line; text: Line }[];
+};
 
 export type Game = {
   number: number;
+  /** Только в финале. null у партий, сыгранных до появления эпилога */
+  epilogue: Epilogue | null;
   world: World;
   characters: Record<string, Character>;
   round: number;

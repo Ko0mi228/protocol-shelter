@@ -24,7 +24,7 @@ export function StagePanel({ state, game, texts, run }: Props) {
 
       {isHost && (
         <div className="host-bar">
-          {game.nextAction && (
+          {game.nextAction && game.nextAction !== "epilogue" && (
             <button
               type="button"
               className={
@@ -221,14 +221,17 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
 
 function Final({ game, name }: { game: Game; name: (id: string) => string }) {
   const { t } = useI18n();
-  const out = [...game.exiled, ...game.removed];
-  const inside = Object.keys(game.characters).filter((id) => !out.includes(id));
+  const { epilogue } = game;
+  const gone = [...game.exiled, ...game.removed];
+  // Ведущий может убрать ушедшего игрока и в финале, а история уже написана
+  const out = epilogue ? (epilogue.outside?.players ?? []) : gone;
+  const inside = epilogue?.inside?.players ?? Object.keys(game.characters).filter((id) => !out.includes(id));
   return (
     <>
       <h1>{t("finalTitle")}</h1>
       <p className="lead">{t("finalInside", { names: inside.map(name).join(", ") })}</p>
-      <p className="lead">{t("finalOutside", { names: out.map(name).join(", ") })}</p>
-      <p className="muted">{t("finalHint")}</p>
+      {out.length > 0 && <p className="lead">{t("finalOutside", { names: out.map(name).join(", ") })}</p>}
+      {!epilogue && <p className="muted">{t("finalHint")}</p>}
     </>
   );
 }
