@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { LocalText } from "./types";
 import { messages, type Lang, type MessageKey, type PluralKey } from "./messages";
 
 const STORAGE_KEY = "shelter.lang";
@@ -12,6 +13,8 @@ type I18n = {
   t: (key: MessageKey, params?: Params) => string;
   /** Число со словом в нужной форме: «1 игрок», «3 игрока», «5 игроков» */
   count: (key: PluralKey, n: number) => string;
+  /** Перевод с сервера: карты приходят сразу на двух языках */
+  local: (text: LocalText) => string;
   /** Текст ошибки сервера по её коду */
   error: (code: string) => string;
 };
@@ -54,7 +57,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const error = (code: string) =>
     t(`err_${code}` in messages.ru ? (`err_${code}` as MessageKey) : "err_unknown");
 
-  return <Context value={{ lang, setLang, t, count, error }}>{children}</Context>;
+  const local = (text: LocalText) => text[lang];
+
+  return <Context value={{ lang, setLang, t, count, local, error }}>{children}</Context>;
 }
 
 export function useI18n(): I18n {

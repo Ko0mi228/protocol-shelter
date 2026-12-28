@@ -38,12 +38,51 @@ class Player(BaseModel):
     token_hash: str = Field(repr=False)
 
 
+class CardState(BaseModel):
+    """Карта на руках. У биологии нет id: только пол и возраст."""
+
+    id: str | None = None
+    value: dict[str, int | str] = {}
+    open: bool = False
+
+
+class Character(BaseModel):
+    cards: dict[str, CardState]
+
+
+class World(BaseModel):
+    cataclysm: str
+    survivors: int
+    destruction: int
+    months: int
+    area: int
+    food_months: int
+    water_months: int
+    rooms: list[str]
+    broken_rooms: list[str]
+    features: list[str]
+    # Тайна бункера закрыта для всех, пока её не вскроет событие или финал
+    secret: str
+    secret_open: bool = False
+
+
+class Game(BaseModel):
+    number: int
+    # Год по Киеву на момент старта. Смена года во время партии ничего не меняет
+    year: int
+    reroll: int = 0
+    characters: dict[str, Character]
+    world: World
+
+
 class Room(BaseModel):
     code: str
-    phase: Literal["lobby"] = "lobby"
+    phase: Literal["lobby", "intro"] = "lobby"
     host_id: str
     players: list[Player]
     settings: Settings = Settings()
+    games_started: int = 0
+    game: Game | None = None
 
     def player(self, player_id: str | None) -> Player | None:
         return next((p for p in self.players if p.id == player_id), None)

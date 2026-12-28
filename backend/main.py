@@ -8,6 +8,7 @@ import sys
 import uvicorn
 
 from app.config import ConfigError, load_settings
+from app.content import ContentError
 from app.server import create_app
 
 
@@ -21,11 +22,17 @@ def main() -> int:
             print(f"  - {problem}", file=sys.stderr)
         return 1
 
+    try:
+        app = create_app(settings)
+    except (ContentError, OSError, ValueError) as exc:
+        print(f"\nСервер не запущен, ошибка в картах: {exc}", file=sys.stderr)
+        return 1
+
     mode = "HTTPS (свой сертификат)" if settings.ssl_certfile else "HTTP (HTTPS даёт прокси)"
     print(f"Режим: {mode}. Разрешённые адреса: {', '.join(sorted(settings.allowed_origins))}")
     # Состояние партий живёт в памяти, поэтому процесс всегда один.
     uvicorn.run(
-        create_app(settings),
+        app,
         host="0.0.0.0",
         port=settings.server_port,
         ssl_certfile=settings.ssl_certfile,

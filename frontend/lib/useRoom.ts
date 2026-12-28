@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { wsUrl } from "./api";
-import type { RoomState, Session } from "./types";
+import type { CardTexts, RoomState, Session } from "./types";
 
 export type Ended = "bad_token" | "removed" | "room_gone" | "other_tab";
 type Reply = (error: string | null) => void;
@@ -20,6 +20,7 @@ const REPLY_WITHIN = 8000;
 /** Держит соединение с комнатой и сам восстанавливает его. Сервер всегда шлёт состояние целиком. */
 export function useRoom(session: Session | null) {
   const [state, setState] = useState<RoomState | null>(null);
+  const [cards, setCards] = useState<CardTexts>({});
   const [online, setOnline] = useState(false);
   const [ended, setEnded] = useState<Ended | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -90,7 +91,9 @@ export function useRoom(session: Session | null) {
       current.onmessage = (event) => {
         clearTimeout(pong);
         const message = JSON.parse(event.data);
-        if (message.type === "state") {
+        if (message.type === "cards") {
+          setCards((old) => ({ ...old, ...message.cards }));
+        } else if (message.type === "state") {
           if (socket.current !== current) {
             socket.current = current;
             failures = 0;
@@ -145,5 +148,5 @@ export function useRoom(session: Session | null) {
   }, []);
 
   const reopen = useCallback(() => setAttempt((n) => n + 1), []);
-  return { state, online, ended, act, reopen };
+  return { state, cards, online, ended, act, reopen };
 }

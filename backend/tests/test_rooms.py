@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from app.content import load_content
 from app.rooms import CLOSE_ROOM_GONE, ROOM_TTL, RoomManager
 from app.rules.errors import GameError
 from app.store import StoreUnavailable
@@ -55,7 +56,7 @@ class FakeSocket:
 
 @pytest.fixture
 async def manager():
-    manager = RoomManager(FakeStore(), host_grace=0.1)
+    manager = RoomManager(FakeStore(), load_content(), "s" * 32, host_grace=0.1)
     manager.start()
     yield manager
     await manager.stop()

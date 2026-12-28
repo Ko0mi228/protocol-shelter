@@ -1,0 +1,19 @@
+[
+  {"id": "extra_shelter", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech", "science"], "name": {"ru": "Помогал(а) строить этот бункер и знает про второй выход", "uk": "Допомагав(-ла) будувати цей бункер і знає про другий вихід"}},
+  {"id": "extra_debt", "pack": "common", "tone": "family", "chaos": 0, "tags": ["conflict"], "name": {"ru": "Должен(-на) денег двоим из присутствующих", "uk": "Винен(-на) гроші двом із присутніх"}},
+  {"id": "extra_twin", "pack": "common", "tone": "family", "chaos": 1, "tags": ["risk"], "name": {"ru": "Где-то снаружи есть злопамятный близнец", "uk": "Десь ззовні є злопам’ятний близнюк"}},
+  {"id": "extra_donor", "pack": "common", "tone": "family", "chaos": 0, "tags": ["medicine"], "name": {"ru": "Универсальный донор крови", "uk": "Універсальний донор крові"}},
+  {"id": "extra_sleepwalk", "pack": "common", "tone": "family", "chaos": 0, "tags": ["risk"], "name": {"ru": "Ходит во сне и открывает двери", "uk": "Ходить уві сні й відчиняє двері"}, "exclusive": ["sleep"]},
+  {"id": "extra_languages", "pack": "common", "tone": "family", "chaos": 0, "tags": ["science", "leadership"], "name": {"ru": "Знает пять языков и ругается на шести", "uk": "Знає п’ять мов і лається шістьма"}},
+  {"id": "extra_survivor", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength", "leadership"], "name": {"ru": "Полгода прожил(а) в тайге один на один с палаткой", "uk": "Пів року прожив(-ла) в тайзі сам на сам із наметом"}},
+  {"id": "extra_key", "pack": "common", "tone": "family", "chaos": 1, "tags": ["sabotage"], "name": {"ru": "Носит на шее ключ и не говорит от чего", "uk": "Носить на шиї ключ і не каже від чого"}},
+  {"id": "extra_fire", "pack": "common", "tone": "family", "chaos": 0, "tags": ["risk"], "name": {"ru": "Дважды случайно спалил(а) кухню", "uk": "Двічі випадково спалив(-ла) кухню"}},
+  {"id": "extra_kids", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale", "leadership"], "name": {"ru": "Воспитал(а) пятерых детей и не сошёл(-ла) с ума", "uk": "Виховав(-ла) п’ятьох дітей і не збожеволів(-ла)"}, "requires": {"min_age": 38}},
+  {"id": "extra_snore", "pack": "common", "tone": "family", "chaos": 0, "tags": ["conflict"], "name": {"ru": "Храпит громче генератора", "uk": "Хропе гучніше за генератор"}},
+  {"id": "extra_eagle", "pack": "common", "tone": "family", "chaos": 0, "tags": ["defense"], "name": {"ru": "Видит муху на другом конце коридора", "uk": "Бачить муху на іншому кінці коридору"}, "exclusive": ["sight"]},
+  {"id": "extra_lottery", "pack": "common", "tone": "family", "chaos": 1, "tags": ["morale"], "name": {"ru": "Вчера выиграл(а) в лотерею главный приз", "uk": "Учора виграв(-ла) в лотерею головний приз"}},
+  {"id": "extra_pigeon", "pack": "common", "tone": "family", "chaos": 2, "tags": ["morale"], "name": {"ru": "Утверждает, что катастрофу предсказал знакомый голубь", "uk": "Запевняє, що катастрофу передбачив знайомий голуб"}},
+  {"id": "extra_infertile", "pack": "common", "tone": "family", "chaos": 0, "tags": ["infertile"], "name": {"ru": "Не может иметь детей", "uk": "Не може мати дітей"}, "exclusive": ["fertility"]},
+  {"id": "extra_will", "pack": "common", "tone": "dark", "chaos": 0, "tags": ["conflict", "risk"], "name": {"ru": "Три бывших партнёра погибли при странных обстоятельствах", "uk": "Троє колишніх партнерів загинули за дивних обставин"}},
+  {"id": "extra_ex", "pack": "common", "tone": "adult", "chaos": 0, "tags": ["conflict", "morale"], "name": {"ru": "Переспал(а) с кем-то из присутствующих и ждёт, пока тот вспомнит", "uk": "Переспав(-ла) з кимось із присутніх і чекає, доки та людина згадає"}}
+]

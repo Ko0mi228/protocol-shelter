@@ -14,11 +14,12 @@ from collections import deque
 
 from fastapi import WebSocket
 
-from .rules import lobby
+from .content import Content
+from .rules import lobby, setup
 from .rules.errors import GameError
 from .rules.state import Player, Room
 from .store import RoomStore, StoreUnavailable
-from .view import view_for
+from .view import card_text, view_for, visible_ids
 
 log = logging.getLogger("shelter.rooms")
 
@@ -43,6 +44,7 @@ class Connection:
     def __init__(self, ws: WebSocket, live: "LiveRoom", player_id: str):
         self.ws, self.live, self.player_id = ws, live, player_id
         self._replies: deque[dict] = deque()
+        self._known: set[str] = set()
         self._stale = True
         self._close_code: int | None = None
         self._wake = asyncio.Event()
@@ -69,7 +71,7 @@ class Connection:
                 # на его последнее действие (выход) должен дойти до закрытия.
                 if self._stale and self._close_code is None:
                     self._stale = False
-                    await self.ws.send_json({"type": "state", "state": self.live.view(self.player_id)})
+                    await self._send_state()
                 while self._replies:
                     await self.ws.send_json(self._replies.popleft())
                 if self._close_code is not None:
@@ -77,9 +79,19 @@ class Connection:
                     return
 
 
+    async def _send_state(self) -> None:
+        view = self.live.view(self.player_id)
+        # Тексты карт большие, поэтому каждый уходит в эту вкладку один раз
+        if fresh := visible_ids(view) - self._known:
+            texts = {card_id: card_text(self.live.content, card_id) for card_id in sorted(fresh)}
+            await self.ws.send_json({"type": "cards", "cards": texts})
+            self._known |= fresh
+        await self.ws.send_json({"type": "state", "state": view})
+
+
 class LiveRoom:
-    def __init__(self, room: Room, host_grace: float):
-        self.room = room
+    def __init__(self, room: Room, content: Content, host_grace: float):
+        self.room, self.content = room, content
         self.connections: list[Connection] = []
         self.last_activity = time.time()
         self.dirty = False
@@ -117,8 +129,8 @@ class LiveRoom:
 
 
 class RoomManager:
-    def __init__(self, store: RoomStore, host_grace: float = HOST_GRACE):
-        self._store = store
+    def __init__(self, store: RoomStore, content: Content, secret: str, host_grace: float = HOST_GRACE):
+        self._store, self._content, self._secret = store, content, secret
         self._host_grace = host_grace
         self._rooms: dict[str, LiveRoom] = {}
         self._load_lock = asyncio.Lock()
@@ -215,7 +227,7 @@ class RoomManager:
             code = f"{secrets.randbelow(1_000_000):06d}"
             room, player, token = lobby.create_room(code, name)
             if code not in self._rooms and await self._store.insert(code, room.model_dump_json()):
-                live = self._rooms[code] = LiveRoom(room, self._host_grace)
+                live = self._rooms[code] = LiveRoom(room, self._content, self._host_grace)
                 live.watch_host()
                 return live, player, token
         raise StoreUnavailable
@@ -229,7 +241,9 @@ class RoomManager:
             state = await self._store.load(code)
             if state is None:
                 return None
-            live = self._rooms[code] = LiveRoom(Room.model_validate_json(state), self._host_grace)
+            live = self._rooms[code] = LiveRoom(
+                Room.model_validate_json(state), self._content, self._host_grace
+            )
             live.watch_host()
             return live
 
@@ -277,6 +291,12 @@ class RoomManager:
                 live.watch_host()
             case "claim_host":
                 lobby.claim_host(room, actor, host_gone=live.host_gone())
+            case "start":
+                setup.start(room, actor, self._content, self._secret, setup.kyiv_year())
+            case "reroll_world":
+                setup.reroll_world(room, actor, self._content, self._secret)
+            case "back_to_lobby":
+                setup.back_to_lobby(room, actor)
             case "leave":
                 lobby.leave(room, actor, live.online() - {actor})
                 live.watch_host()

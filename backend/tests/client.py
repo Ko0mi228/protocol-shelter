@@ -19,6 +19,7 @@ class Client:
         self.id, self.code = session["playerId"], session["code"]
         self.frames: list[str] = []
         self.state = None
+        self.cards = {}
         self._n = 0
 
     async def open(self, token=None, code=None):
@@ -35,6 +36,8 @@ class Client:
         message = json.loads(raw)
         if message["type"] == "state":
             self.state = message["state"]
+        elif message["type"] == "cards":
+            self.cards.update(message["cards"])
         return message
 
     async def until(self, check):

@@ -1,0 +1,11 @@
+[
+  {"id": "feature_bunks", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort", "conflict"], "name": {"ru": "Кроватей меньше, чем мест", "uk": "Ліжок менше, ніж місць"}},
+  {"id": "feature_warm", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Тёплый пол, который нельзя выключить", "uk": "Тепла підлога, яку неможливо вимкнути"}},
+  {"id": "feature_echo", "pack": "common", "tone": "family", "chaos": 0, "tags": ["conflict"], "name": {"ru": "Слышно всё, что говорят в соседней комнате", "uk": "Чути все, що кажуть у сусідній кімнаті"}},
+  {"id": "feature_well", "pack": "common", "tone": "family", "chaos": 0, "tags": ["water"], "name": {"ru": "Собственная скважина", "uk": "Власна свердловина"}},
+  {"id": "feature_cat", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale"], "name": {"ru": "В бункере уже живёт кот", "uk": "У бункері вже живе кіт"}},
+  {"id": "feature_door", "pack": "common", "tone": "family", "chaos": 0, "tags": ["defense"], "name": {"ru": "Дверь выдержит прямой удар", "uk": "Двері витримають прямий удар"}},
+  {"id": "feature_music", "pack": "common", "tone": "family", "chaos": 1, "tags": ["morale", "conflict"], "name": {"ru": "Каждое утро в шесть играет марш", "uk": "Щоранку о шостій грає марш"}},
+  {"id": "feature_paint", "pack": "common", "tone": "family", "chaos": 1, "tags": ["comfort"], "name": {"ru": "Все стены ярко-розовые", "uk": "Усі стіни яскраво-рожеві"}},
+  {"id": "feature_portrait", "pack": "common", "tone": "family", "chaos": 2, "tags": ["morale"], "name": {"ru": "Портрет на стене иногда меняет выражение лица", "uk": "Портрет на стіні часом змінює вираз обличчя"}}
+]

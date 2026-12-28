@@ -1,0 +1,18 @@
+[
+  {"id": "body_athletic", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Спортивное", "uk": "Спортивна"}},
+  {"id": "body_thin", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Худощавое", "uk": "Худорлява"}},
+  {"id": "body_stocky", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Коренастое", "uk": "Кремезна"}},
+  {"id": "body_plump", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Пышное", "uk": "Пишна"}},
+  {"id": "body_average", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Среднее, как в паспорте", "uk": "Середня, як у паспорті"}},
+  {"id": "body_tall", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Очень высокое, лоб в шрамах от косяков", "uk": "Дуже висока, чоло в шрамах від одвірків"}},
+  {"id": "body_small", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Миниатюрное, пролезет в вентиляцию", "uk": "Мініатюрна, пролізе у вентиляцію"}},
+  {"id": "body_heavy", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength", "waste"], "name": {"ru": "Огромное, ест за двоих", "uk": "Величезна, їсть за двох"}},
+  {"id": "body_lanky", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Долговязое, руки до верхней полки", "uk": "Довготелеса, руки до верхньої полиці"}},
+  {"id": "body_soft", "pack": "common", "tone": "family", "chaos": 1, "tags": [], "name": {"ru": "Мягкое, годится вместо подушки", "uk": "М’яка, годиться замість подушки"}},
+  {"id": "body_wiry", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Жилистое", "uk": "Жилава"}},
+  {"id": "body_wrestler", "pack": "common", "tone": "family", "chaos": 1, "tags": ["strength"], "name": {"ru": "Как у борца на пенсии", "uk": "Як у борця на пенсії"}},
+  {"id": "body_pear", "pack": "common", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Груша, устойчивая к толчкам", "uk": "Груша, стійка до поштовхів"}},
+  {"id": "body_noodle", "pack": "common", "tone": "family", "chaos": 2, "tags": [], "name": {"ru": "Как варёная макаронина", "uk": "Як варена макаронина"}},
+  {"id": "body_coffin", "pack": "common", "tone": "dark", "chaos": 1, "tags": [], "name": {"ru": "Идеально под стандартный гроб", "uk": "Ідеально під стандартну труну"}},
+  {"id": "body_calendar", "pack": "common", "tone": "adult", "chaos": 1, "tags": ["morale"], "name": {"ru": "Как с календаря для взрослых", "uk": "Як із календаря для дорослих"}}
+]

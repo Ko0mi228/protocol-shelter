@@ -64,7 +64,7 @@ def find_by_token(room: Room, token: object) -> Player | None:
     return next((p for p in room.players if hmac.compare_digest(p.token_hash, digest)), None)
 
 
-def _require_host(room: Room, actor_id: str) -> None:
+def require_host(room: Room, actor_id: str) -> None:
     if room.host_id != actor_id:
         raise GameError("host_only")
 
@@ -79,7 +79,7 @@ def _other_player(room: Room, actor_id: str, target_id: object) -> Player:
 
 
 def set_settings(room: Room, actor_id: str, raw: object) -> None:
-    _require_host(room, actor_id)
+    require_host(room, actor_id)
     if room.phase != "lobby":
         raise GameError("already_started")
     try:
@@ -89,12 +89,14 @@ def set_settings(room: Room, actor_id: str, raw: object) -> None:
 
 
 def kick(room: Room, actor_id: str, target_id: object) -> None:
-    _require_host(room, actor_id)
+    require_host(room, actor_id)
+    if room.phase != "lobby":
+        raise GameError("already_started")
     room.players.remove(_other_player(room, actor_id, target_id))
 
 
 def transfer_host(room: Room, actor_id: str, target_id: object) -> None:
-    _require_host(room, actor_id)
+    require_host(room, actor_id)
     room.host_id = _other_player(room, actor_id, target_id).id
 
 

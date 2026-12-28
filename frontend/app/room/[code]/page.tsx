@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { EnterForm } from "@/components/EnterForm";
+import { GameScreen } from "@/components/GameScreen";
 import { Lobby } from "@/components/Lobby";
 import { API_URL } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -17,7 +18,7 @@ export default function RoomPage() {
   const { code } = useParams<{ code: string }>();
   // undefined = браузер ещё не прочитал сохранённое место
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const { state, online, ended, act, reopen } = useRoom(session ?? null);
+  const { state, cards, online, ended, act, reopen } = useRoom(session ?? null);
   const leaving = useRef(false);
 
   useEffect(() => setSession(getSession(code)), [code]);
@@ -82,15 +83,19 @@ export default function RoomPage() {
           {t("reconnecting")}
         </p>
       )}
-      <Lobby
-        state={state}
-        act={act}
-        onLeave={() => {
-          leaving.current = true;
-          forgetSession(code);
-          router.replace("/");
-        }}
-      />
+      {state.game ? (
+        <GameScreen state={state} game={state.game} cards={cards} act={act} />
+      ) : (
+        <Lobby
+          state={state}
+          act={act}
+          onLeave={() => {
+            leaving.current = true;
+            forgetSession(code);
+            router.replace("/");
+          }}
+        />
+      )}
     </>
   );
 }

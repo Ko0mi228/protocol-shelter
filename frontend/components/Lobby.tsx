@@ -113,13 +113,20 @@ export function Lobby({ state, act, onLeave }: Props) {
 
       <footer className="lobby-foot">
         {isHost && (
-          <button type="button" className="button wide" disabled>
+          <button
+            type="button"
+            className="button wide"
+            disabled={!enough || state.capacity >= state.players.length}
+            onClick={() => run("start")}
+          >
             {t("start")}
           </button>
         )}
-        <p className="muted">
-          {enough ? t("startSoon") : `${t("startNeed")}. ${count("players", state.players.length)}.`}
-        </p>
+        {!enough ? (
+          <p className="muted">{`${t("startNeed")}. ${count("players", state.players.length)}.`}</p>
+        ) : (
+          !isHost && <p className="muted">{t("waitHost")}</p>
+        )}
         {leaving ? (
           <div className="player-actions">
             <button

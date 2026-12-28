@@ -1,0 +1,14 @@
+[
+  {"id": "room_kitchen", "pack": "common", "tone": "family", "chaos": 0, "tags": ["food"], "name": {"ru": "Кухня", "uk": "Кухня"}},
+  {"id": "room_medbay", "pack": "common", "tone": "family", "chaos": 0, "tags": ["medicine"], "name": {"ru": "Медпункт", "uk": "Медпункт"}},
+  {"id": "room_generator", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech"], "name": {"ru": "Генераторная", "uk": "Генераторна"}},
+  {"id": "room_water", "pack": "common", "tone": "family", "chaos": 0, "tags": ["water"], "name": {"ru": "Водоочистка", "uk": "Водоочищення"}},
+  {"id": "room_greenhouse", "pack": "common", "tone": "family", "chaos": 0, "tags": ["food"], "name": {"ru": "Теплица", "uk": "Теплиця"}},
+  {"id": "room_workshop", "pack": "common", "tone": "family", "chaos": 0, "tags": ["craft", "tech"], "name": {"ru": "Мастерская", "uk": "Майстерня"}},
+  {"id": "room_radio", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech"], "name": {"ru": "Радиорубка", "uk": "Радіорубка"}},
+  {"id": "room_shower", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Душевая", "uk": "Душова"}},
+  {"id": "room_gym", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Спортзал", "uk": "Спортзал"}},
+  {"id": "room_library", "pack": "common", "tone": "family", "chaos": 0, "tags": ["science", "morale"], "name": {"ru": "Библиотека", "uk": "Бібліотека"}},
+  {"id": "room_armory", "pack": "common", "tone": "family", "chaos": 0, "tags": ["defense"], "name": {"ru": "Оружейная", "uk": "Збройова"}},
+  {"id": "room_vent", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Вентиляционная", "uk": "Вентиляційна"}}
+]

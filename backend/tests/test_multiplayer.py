@@ -119,3 +119,59 @@ async def test_leave_is_confirmed_before_close(run_server):
     assert await host.act("leave") == "ok"
     assert await host.close_code() == 4003
     assert post(url, "/api/join", {"code": host.code, "name": "Аня"}).status_code == 404
+
+
+def closed_secrets(client, others):
+    """Чего этот игрок видеть не должен: id и названия чужих закрытых карт."""
+    mine = {c["id"] for c in client.state["game"]["characters"][client.id].values()}
+    for other in others:
+        for card in other.state["game"]["characters"][other.id].values():
+            if card["id"] and card["id"] not in mine:
+                yield card["id"]
+                yield other.cards[card["id"]]["name"]["ru"]
+
+
+@pytest.mark.parametrize("count", [4, 12])
+async def test_deal_never_leaks_closed_cards(run_server, count):
+    url = run_server()
+    clients = await make_room(url, count)
+    host = clients[0]
+    settings = {**host.state["settings"], "packs": ["classic", "zombie", "space", "fantasy", "dino"], "humor": "all"}
+    assert await host.act("set_settings", settings=settings) == "ok"
+    assert await clients[1].act("start") == "host_only"
+    assert await host.act("start") == "ok"
+    assert await host.act("reroll_world") == "ok"
+    guest = clients[-1]
+    if not guest.state["game"]:
+        await guest.until(lambda s: s["game"])
+    guest.ws.transport.abort()
+    await guest.open()  # после обрыва приходит то же самое, не больше
+    for client in clients:
+        if not client.state["game"]:
+            await client.until(lambda s: s["game"])
+        # Дочитать всё, что сервер уже отправил
+        assert await client.act("нет такого") == "unknown_action"
+    for client in clients:
+        others = [c for c in clients if c is not client]
+        wire = "\n".join(client.frames)
+        assert "\\u" not in wire, "текст в кадрах должен искаться как есть"
+        for secret in closed_secrets(client, others):
+            assert f'"{secret}"' not in wire
+        game = client.state["game"]
+        assert game["world"]["secret"] is None and "secret_" not in wire
+        for other in others:
+            assert set(game["characters"][other.id].values()) == {None}
+        assert len(game["characters"][client.id]) == 10
+    assert '"year"' not in "".join(host.frames)
+
+
+async def test_game_survives_restart(run_server):
+    url = run_server()
+    clients = await make_room(url, 4)
+    assert await clients[0].act("start") == "ok"
+    before = clients[0].state["game"]
+    run_server.stop_all()
+    url = run_server()
+    back = await Client(url, clients[0].session).open()
+    assert back.state["game"] == before
+    assert back.cards.keys() == clients[0].cards.keys()

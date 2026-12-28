@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 
 from . import VERSION
 from .config import Settings, normalize_origin
+from .content import load_content
 from .db import Database
 from .ratelimit import SlidingWindow, client_key
 from .rooms import (
@@ -48,7 +49,7 @@ def create_app(
     settings: Settings, database: Database | None = None, host_grace: float = HOST_GRACE
 ) -> FastAPI:
     db = database or Database(settings)
-    rooms = RoomManager(RoomStore(db), host_grace)
+    rooms = RoomManager(RoomStore(db), load_content(), settings.server_secret, host_grace)
     # Считаются только неудачи: код из 6 цифр иначе можно перебрать
     failed_codes = SlidingWindow(limit=15, seconds=300)
     created_rooms = SlidingWindow(limit=20, seconds=3600)
