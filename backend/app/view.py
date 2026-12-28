@@ -54,6 +54,7 @@ def _progress(room: Room, game: Game, viewer_id: str, now: float) -> dict:
         "round": game.round,
         "stage": game.stage,
         "step": game.step,
+        "order": game.order,
         "turns": game.turns,
         "cardsToOpen": play.cards_to_open(),
         "mustOpen": play.must_open(),

@@ -67,6 +67,8 @@ export type Game = {
   round: number;
   stage: "reveal" | "discussion" | "vote" | "result" | null;
   step: number;
+  /** Порядок за столом на всю партию */
+  order: string[];
   turns: string[];
   cardsToOpen: number;
   mustOpen: Category | null;

@@ -17,7 +17,9 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
     <>
       <h2>{t("table")}</h2>
       <ul className="seats">
-        {state.players.map((player) => {
+        {game.order.map((id, seat) => {
+          const player = state.players.find((p) => p.id === id);
+          if (!player) return null;
           const character = game.characters[player.id];
           const open = CATEGORIES.filter((category) => character?.[category]?.open);
           const removed = game.removed.includes(player.id);
@@ -33,7 +35,9 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
             >
               <div className="player">
                 <span className="lamp" aria-hidden="true" />
-                <span className="player-name">{player.name}</span>
+                <span className="player-name">
+                  {seat + 1}. {player.name}
+                </span>
                 {player.id === state.you && <span className="tag">{t("you")}</span>}
                 {player.id === state.hostId && <span className="tag host">{t("host")}</span>}
                 {speaking && <span className="tag host">{t("speakingTag")}</span>}

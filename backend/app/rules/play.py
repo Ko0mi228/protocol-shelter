@@ -135,11 +135,13 @@ class Play:
         game.round += 1
         self.room.phase = "round"
         game.vote, game.votes_left, game.last_reveal = None, 0, None
-        order = list(game.characters)
-        shift = (game.round - 1) % len(order)
+        # Каждый круг начинает следующий за тем, кто начинал прошлый
+        shift = game.order.index(game.opener) + 1 if game.opener else 0
         alive = set(game.alive())
+        circle = [p for p in game.order[shift:] + game.order[:shift] if p in alive]
+        game.opener = circle[0]
         # Кому вскрывать нечего (только в добавленных раундах), тот ход пропускает
-        game.turns = [p for p in order[shift:] + order[:shift] if p in alive and self.closed(p)]
+        game.turns = [p for p in circle if self.closed(p)]
         self._start_turn()
 
     def _start_turn(self) -> None:

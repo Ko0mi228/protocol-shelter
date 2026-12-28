@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from ..content import Content
 from .errors import GameError
-from .generator import deal, game_seed, make_world
+from .generator import deal, game_seed, make_world, seating
 from .lobby import require_host
 from .schedule import MIN_PLAYERS
 from .state import Game, Room
@@ -40,6 +40,7 @@ def start(room: Room, actor_id: str, content: Content, secret: str, year: int) -
         year=year,
         characters=dict(zip((p.id for p in room.players), characters, strict=True)),
         world=make_world(content, seed, 0, room.settings),
+        order=seating(seed, [p.id for p in room.players]),
     )
     room.games_started = number
     room.phase = "intro"

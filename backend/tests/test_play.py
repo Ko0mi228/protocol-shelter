@@ -5,6 +5,7 @@ import pytest
 from app.content import load_content
 from app.rules import lobby, setup
 from app.rules.errors import GameError
+from app.rules.generator import seating
 from app.rules.play import Play
 from app.rules.schedule import reveals_in_round
 from app.rules.state import Room
@@ -24,10 +25,19 @@ class Table:
         self.host, self.ids = host.id, [p.id for p in self.room.players]
         self.rng, self.now = random.Random(seed), NOW
         setup.start(self.room, self.host, CONTENT, "s" * 32, 2026)
+        # Дальше тесты называют игроков по местам за столом, а не по порядку входа
+        self.ids = list(self.game.order)
+        # Ведущего убрать нельзя, поэтому в тестах он всегда первый за столом
+        shift = self.ids.index(self.host)
+        self.ids = self.game.order = self.ids[shift:] + self.ids[:shift]
 
     @property
     def game(self):
         return self.room.game
+
+    @property
+    def guest(self):
+        return next(p for p in self.ids if p != self.host)
 
     @property
     def play(self):
@@ -173,6 +183,25 @@ def test_turn_rules():
     assert table.game.round == 2 and table.play.speaker == second, "очередь сдвигается"
 
 
+def test_order_is_random_and_each_round_starts_one_later():
+    table = Table(6)
+    joined = [p.id for p in table.room.players]
+    assert sorted(table.ids) == sorted(joined)
+    seats = {tuple(seating(bytes([n]) * 32, joined)) for n in range(50)}
+    assert len(seats) > 40 and {s[0] for s in seats} == set(joined)
+    a, b, c, d, e, f = table.ids
+    table.next()
+    assert table.game.turns == [a, b, c, d, e, f]
+    table.to_vote()
+    table.exile(b)
+    table.next()
+    assert table.game.turns == [c, d, e, f, a], "второго изгнали, начинает третий"
+    table.to_vote()
+    table.exile(f)
+    table.next()
+    assert table.game.turns == [d, e, a, c], "третий не начинает два круга подряд"
+
+
 def test_host_skips_absent_player():
     table = Table(4)
     table.next()
@@ -187,7 +216,7 @@ def test_double_click_is_ignored():
     step = table.game.step
     table.play.next(table.host, step)
     fails("already_moved", table.play.next, table.host, step)
-    fails("host_only", table.play.next, table.ids[1], table.game.step)
+    fails("host_only", table.play.next, table.guest, table.game.step)
 
 
 @pytest.mark.parametrize(
@@ -275,7 +304,7 @@ def test_undo_reveal_vote_and_limits():
     table.next()
     first = table.play.speaker
     table.play.reveal(first, "body")
-    fails("host_only", table.play.undo, table.ids[1])
+    fails("host_only", table.play.undo, table.guest)
     table.play.undo(table.host)
     assert "body" in table.play.closed(first)
 
@@ -377,7 +406,7 @@ def test_timer():
     table.play.timer(table.host, "resume")
     table.now += 10
     assert table.game.timer.remaining(table.now) == 60
-    fails("host_only", table.play.timer, table.ids[1], "pause")
+    fails("host_only", table.play.timer, table.guest, "pause")
     fails("unknown_action", table.play.timer, table.host, "x")
     table.now += 500
     assert table.game.timer.remaining(table.now) == 0

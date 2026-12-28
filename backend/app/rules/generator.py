@@ -102,6 +102,14 @@ def deal(content: Content, seed: bytes, players: int, settings: Settings) -> lis
     raise GameError("not_enough_cards")
 
 
+def seating(seed: bytes, players: list[str]) -> list[str]:
+    """Случайный порядок хода: не тот, в котором люди заходили в комнату."""
+    rng, left, order = Stream(derive(seed, "seating")), list(players), []
+    while left:
+        order.append(left.pop(rng.below(len(left))))
+    return order
+
+
 def _several(rng: Stream, cards: list[Card], count: int, settings: Settings) -> list[str]:
     left, taken = list(cards), []
     for _ in range(min(count, len(left))):
