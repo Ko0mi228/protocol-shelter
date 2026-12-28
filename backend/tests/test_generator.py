@@ -102,7 +102,7 @@ def test_chaos_shifts_share_of_absurd_cards():
 
 def test_not_enough_cards_is_a_clear_error():
     with pytest.raises(GameError, match="not_enough_cards"):
-        deal(CONTENT, seed(), 40, Settings())
+        deal(CONTENT, seed(), 100, Settings())
 
 
 def room_with(count):

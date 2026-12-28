@@ -21,7 +21,7 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type CardValue = { years?: number; sex?: "male" | "female"; age?: number; level?: string };
+export type CardValue = { years?: number; sex?: "male" | "female"; age?: number; level?: string; quirk?: string };
 export type CardState = { id: string | null; value: CardValue; open: boolean };
 /** null = чужая закрытая карта: сервер не говорит о ней ничего */
 export type Character = Record<Category, CardState | null>;
@@ -72,6 +72,8 @@ export type Power = {
   targets: string[] | null;
   categories: Category[] | null;
   rooms: string[] | null;
+  /** Нужен ещё и второй игрок */
+  pair: boolean;
 };
 export type LogEntry = {
   round: number;
@@ -86,6 +88,9 @@ export type LogEntry = {
   room: string | null;
   resource: "food" | "water" | null;
   amount: number;
+  second: string | null;
+  /** Полученные вещи */
+  items: string[];
 };
 export type Note = {
   round: number;
@@ -123,6 +128,8 @@ export type Game = {
   specialsLeft: Record<string, number>;
   /** Чьи какие были: приходит только в финале */
   specials: Record<string, string[]>;
+  /** Вещи сверх десяти карт, видны всем */
+  loot: Record<string, CardState[]>;
   notes: Note[];
   log: LogEntry[];
   offer: { sender: string; target: string } | null;

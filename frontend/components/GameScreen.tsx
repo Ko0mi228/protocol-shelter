@@ -52,6 +52,7 @@ export function GameScreen({ state, game, cards, act }: Props) {
         {mine && (
           <MyCharacter
             character={mine}
+            loot={game.loot[state.you] ?? []}
             texts={cards}
             canOpen={myTurn && game.cardsToOpen > 0}
             mustOpen={game.mustOpen}

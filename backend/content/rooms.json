@@ -10,5 +10,21 @@
   {"id": "room_gym", "pack": "common", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Спортзал", "uk": "Спортзал"}},
   {"id": "room_library", "pack": "common", "tone": "family", "chaos": 0, "tags": ["science", "morale"], "name": {"ru": "Библиотека", "uk": "Бібліотека"}},
   {"id": "room_armory", "pack": "common", "tone": "family", "chaos": 0, "tags": ["defense"], "name": {"ru": "Оружейная", "uk": "Збройова"}},
-  {"id": "room_vent", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Вентиляционная", "uk": "Вентиляційна"}}
+  {"id": "room_vent", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Вентиляционная", "uk": "Вентиляційна"}},
+  {"id": "room_laundry", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Прачечная", "uk": "Пральня"}},
+  {"id": "room_storage", "pack": "common", "tone": "family", "chaos": 0, "tags": ["food"], "name": {"ru": "Продуктовый склад", "uk": "Продуктовий склад"}},
+  {"id": "room_cinema", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale"], "name": {"ru": "Кинозал на шесть кресел", "uk": "Кінозал на шість крісел"}},
+  {"id": "room_bedroom", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Спальня с двухъярусными койками", "uk": "Спальня з двоярусними ліжками"}},
+  {"id": "room_lab", "pack": "common", "tone": "family", "chaos": 0, "tags": ["science"], "name": {"ru": "Лаборатория", "uk": "Лабораторія"}},
+  {"id": "room_control", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech", "defense"], "name": {"ru": "Пункт наблюдения", "uk": "Пункт спостереження"}},
+  {"id": "room_isolation", "pack": "common", "tone": "family", "chaos": 0, "tags": ["medicine"], "name": {"ru": "Изолятор", "uk": "Ізолятор"}},
+  {"id": "room_playroom", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale", "repro"], "name": {"ru": "Детская комната", "uk": "Дитяча кімната"}},
+  {"id": "room_chapel", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale"], "name": {"ru": "Комната тишины", "uk": "Кімната тиші"}},
+  {"id": "room_farm", "pack": "common", "tone": "family", "chaos": 0, "tags": ["food"], "name": {"ru": "Мини-ферма", "uk": "Мініферма"}},
+  {"id": "room_garage", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech"], "name": {"ru": "Гараж с воротами наверх", "uk": "Гараж із воротами нагору"}},
+  {"id": "room_sauna", "pack": "common", "tone": "family", "chaos": 0, "tags": ["comfort"], "name": {"ru": "Сауна", "uk": "Сауна"}},
+  {"id": "room_bar", "pack": "common", "tone": "family", "chaos": 0, "tags": ["morale"], "name": {"ru": "Бар без бармена", "uk": "Бар без бармена"}},
+  {"id": "room_office", "pack": "common", "tone": "family", "chaos": 0, "tags": ["leadership"], "name": {"ru": "Кабинет начальника бункера", "uk": "Кабінет начальника бункера"}},
+  {"id": "room_airlock", "pack": "common", "tone": "family", "chaos": 0, "tags": ["defense"], "name": {"ru": "Шлюз", "uk": "Шлюз"}},
+  {"id": "room_battery", "pack": "common", "tone": "family", "chaos": 0, "tags": ["tech"], "name": {"ru": "Аккумуляторная", "uk": "Акумуляторна"}}
 ]

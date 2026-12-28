@@ -1,6 +1,7 @@
 """Полная партия ботов через настоящий сервер, с обрывом связи и проверкой утечек."""
 
 import asyncio
+import json
 import random
 
 import pytest
@@ -34,6 +35,7 @@ def allowed_now(client):
     game = client.state["game"]
     ids = {card["id"] for cards in game["characters"].values() for card in cards.values() if card}
     ids |= {p["id"] for p in game["powers"]} | {n["id"] for n in game["notes"]} | {e["card"] for e in game["log"]}
+    ids |= {i for e in game["log"] for i in e["items"]}
     return ids
 
 
@@ -50,6 +52,14 @@ def check_wire(clients, known):
                 hidden[power["id"]] = owner.id
     for client in clients:
         known[client.id] |= allowed_now(client)
+        # Карта могла побывать у игрока между проверками: обмен туда и обмен дальше
+        passed = set()
+        for frame in client.frames:
+            message = json.loads(frame)
+            if message["type"] == "state" and message["state"]["game"]:
+                mine = message["state"]["game"]["characters"][client.id]
+                passed |= {card["id"] for card in mine.values()}
+        known[client.id] |= passed
         secret = [i for i, owner in hidden.items() if owner != client.id and i not in known[client.id]]
         for frame in client.frames:
             assert not [i for i in secret if f'"{i}"' in frame]
@@ -67,6 +77,8 @@ async def use_powers(rng, clients, used):
         body = {"card": power["id"]}
         if power["targets"] is not None:
             body["target"] = rng.choice(power["targets"])
+        if power["pair"]:
+            body["second"] = rng.choice([p for p in power["targets"] if p != body["target"]])
         if power["categories"] is not None:
             choice = power["categories"]
             if power["kind"] in ("peek", "force"):

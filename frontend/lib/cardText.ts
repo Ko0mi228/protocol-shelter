@@ -18,5 +18,7 @@ export function describeCard(category: Category, card: CardState, texts: CardTex
   } else if (value.level) {
     detail = t(`${category}_${value.level}` as MessageKey);
   }
+  const quirk = value.quirk ? texts[value.quirk] : undefined;
+  if (quirk) detail = local(quirk.name);
   return { name: text ? local(text.name) : "…", detail, text };
 }

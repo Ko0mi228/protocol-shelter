@@ -19,7 +19,7 @@ CHARACTER_FILES = {
     "extras": "extra",
 }
 ACTION_FILES = {"specials": "special", "events": "event"}
-WORLD_FILES = {"cataclysms": "cataclysm", "rooms": "room", "features": "feature", "secrets": "secret"}
+WORLD_FILES = {"cataclysms": "cataclysm", "rooms": "room", "features": "feature", "secrets": "secret", "quirks": "quirk"}
 # Порядок карт у игрока. Биология не карта из файла, а пол и возраст.
 CATEGORIES = ("profession", "biology", "body", "health", "trait", "hobby", "phobia", "large", "backpack", "extra")
 WITH_HELP = {"special", "profession", "health", "trait", "hobby", "phobia", "large", "backpack"}
@@ -70,6 +70,14 @@ class Requires(Strict):
     max_age: int = 95
 
 
+# Что можно получить сверх своих десяти карт
+LOOT = ("backpack", "large")
+GROUPS = {
+    "loot": ("give", "steal"), "swap": ("swap", "swap_two", "rotate"), "replace": ("replace", "redeal"),
+    "help": ("heal", "calm", "master"), "scare": ("illness", "scare"),
+}
+
+
 class Effect(Strict):
     """Что делает спецкарта, профессия или событие. Правила в rules/powers.py."""
 
@@ -77,6 +85,7 @@ class Effect(Strict):
         "swap", "replace", "peek", "force", "shield", "double", "silence", "capacity", "repair",
         "break", "supply", "secret", "bonus", "revive", "heal", "heal_any", "calm", "revote",
         "guard", "forecast", "trade", "illness", "none",
+        "give", "steal", "swap_two", "rotate", "redeal", "scare", "master",
     ]
     who: Literal["self", "other", "any", "exiled"] | None = None
     # Пусто = категорию выбирает игрок
@@ -95,6 +104,12 @@ class Effect(Strict):
             raise ValueError("supply: нужны resource и amount")
         if self.kind == "capacity" and not self.amount:
             raise ValueError("capacity: нужен amount")
+        if self.tag and self.tag not in TAGS:
+            raise ValueError(f"неизвестный тег: {self.tag}")
+        if self.kind in ("give", "steal") and self.category not in LOOT:
+            raise ValueError("give и steal: только рюкзак или крупный инвентарь")
+        if self.kind in ("rotate", "redeal") and self.category in (None, "biology"):
+            raise ValueError("rotate и redeal: нужна category, кроме биологии")
         if self.kind == "bonus" and not (self.tag in TAGS and self.reward):
             raise ValueError("bonus: нужны известный tag и reward")
         return self
@@ -102,6 +117,9 @@ class Effect(Strict):
     @property
     def group(self) -> str:
         """Две спецкарты игрока всегда из разных групп."""
+        for group, kinds in GROUPS.items():
+            if self.kind in kinds:
+                return group
         if self.kind in ("repair", "secret") or (self.kind == "supply" and self.amount > 0):
             return "bunker"
         return "sabotage" if self.kind in ("break", "supply") else self.kind
@@ -121,6 +139,30 @@ ABILITIES = {
     "guard": Effect(kind="guard", who="any"),
     "forecast": Effect(kind="forecast"),
     "trade": Effect(kind="trade", who="other"),
+    # Дают вещь сверх своих карт
+    "loot_bag": Effect(kind="give", who="self", category="backpack"),
+    "loot_big": Effect(kind="give", who="self", category="large"),
+    "loot_food": Effect(kind="give", who="self", category="backpack", tag="food"),
+    "loot_medicine": Effect(kind="give", who="self", category="backpack", tag="medicine"),
+    "loot_tech": Effect(kind="give", who="self", category="backpack", tag="tech"),
+    "gift_bag": Effect(kind="give", who="other", category="backpack"),
+    "pickpocket": Effect(kind="steal", who="other", category="backpack"),
+    # Меняют характеристики
+    "swap_trait": Effect(kind="swap", who="other", category="trait"),
+    "swap_large": Effect(kind="swap", who="other", category="large"),
+    "swap_backpack": Effect(kind="swap", who="other", category="backpack"),
+    "swap_two": Effect(kind="swap_two", who="other"),
+    "rotate_bag": Effect(kind="rotate", category="backpack"),
+    "new_trait": Effect(kind="replace", who="other", category="trait"),
+    "master": Effect(kind="master", who="any"),
+    "scare": Effect(kind="scare", who="other"),
+    "expose": Effect(kind="force", who="other", category="extra"),
+    # Голосование и бункер
+    "vote_double": Effect(kind="double", who="self"),
+    "shield_self": Effect(kind="shield", who="self"),
+    "shield_other": Effect(kind="shield", who="other"),
+    "silence": Effect(kind="silence", who="other"),
+    "secret": Effect(kind="secret"),
 }
 
 
@@ -144,6 +186,8 @@ class Card(Strict):
     # Спецкарты и события
     effect: Effect | None = None
     rare: bool = False
+    # Только у примет: к картам каких категорий подходит
+    applies: list[str] = []
     mood: Literal["good", "bad"] | None = None
     # Только у катаклизмов
     story: Text | None = None
@@ -168,6 +212,8 @@ class Card(Strict):
             raise ValueError(f"неизвестная способность: {self.ability}")
         if self.category in ACTION_FILES.values() and self.effect is None:
             raise ValueError("нужен effect")
+        if self.category == "quirk" and not self.applies:
+            raise ValueError("примете нужен applies")
         if self.category == "event" and not (self.story and self.mood):
             raise ValueError("событию нужны story и mood")
         if self.category == "cataclysm":

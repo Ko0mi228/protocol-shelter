@@ -20,6 +20,7 @@ LATE = {"revive", "capacity"}
 # Биология не меняется: от неё зависят возраст, стаж и беременность
 CHANGEABLE = tuple(c for c in CATEGORIES if c != "biology")
 SECRET_KINDS = {"peek", "forecast"}
+PHOBIA = ("overcome", "light", "medium", "severe")
 SEVERITY = ("remission", "light", "medium", "severe")
 
 
@@ -97,12 +98,12 @@ class Powers:
                 return "events_off"
             case "trade" if game.offer or game.offer_refused_in == game.round:
                 return "offer_wait"
-        if effect.who and not self.targets(actor, effect):
+        if effect.who and len(self.targets(actor, effect)) < (2 if effect.kind == "swap_two" else 1):
             return "no_target"
         return None
 
     def _has_open_tag(self, player: str, tag: str) -> bool:
-        cards = self.game.characters[player].cards.values()
+        cards = [*self.game.characters[player].cards.values(), *self.game.loot.get(player, [])]
         return any(
             c.open and c.id in self.content.cards and tag in self.content.cards[c.id].tags for c in cards
         )
@@ -140,6 +141,9 @@ class Powers:
                 case "calm":
                     state = self._state(player, "phobia")
                     return state.open and state.value.get("level") != "overcome"
+                case "scare":
+                    state = self._state(player, "phobia")
+                    return state.open and state.value.get("level") != "severe"
             return True
 
         return [p for p in people if suits(p)]
@@ -149,18 +153,23 @@ class Powers:
         effect = source.effect
         choose_target = effect.who in ("other", "any", "exiled")
         categories = None
-        if effect.kind in ("swap", "replace", "peek", "force") and effect.category is None:
+        if effect.kind in ("swap", "swap_two", "replace", "peek", "force") and effect.category is None:
             categories = list(CATEGORIES if effect.kind in ("peek", "force") else CHANGEABLE)
         rooms = {"repair": self.game.world.broken_rooms, "break": self.game.world.rooms}.get(effect.kind)
         return {
             "targets": self.targets(actor, effect) if choose_target else None,
             "categories": categories,
             "rooms": rooms,
+            # Нужно ли выбрать второго игрока из того же списка
+            "pair": effect.kind == "swap_two",
         }
 
     # --- применение ---
 
-    def use(self, actor: str, source_id: object, target: object, category: object, room: object) -> None:
+    def use(
+        self, actor: str, source_id: object, target: object, category: object, room: object,
+        second: object = None,
+    ) -> None:
         source = next((s for s in self.sources(actor) if s.id == source_id), None)
         if source is None:
             raise GameError("no_such_card")
@@ -179,6 +188,10 @@ class Powers:
             room = None
         elif room not in options["rooms"]:
             raise GameError("bad_target")
+        if not options["pair"]:
+            second = None
+        elif second not in options["targets"] or second == target:
+            raise GameError("bad_target")
         if effect.kind in ("peek", "force") and category not in self.play.closed(target):
             raise GameError("bad_target")
 
@@ -194,6 +207,7 @@ class Powers:
         entry = LogEntry(
             round=self.game.round, stage=self.game.stage, source=source.kind, card=source.id, player=actor, outcome=effect.kind,
             target=target, category=None if effect.kind == "peek" else category, room=room,
+            second=second,
         )
         self._apply(effect, entry, actor, target, category, room)
         self.game.log.append(entry)
@@ -208,6 +222,33 @@ class Powers:
                 self._swap(actor, target, category)
             case "replace":
                 self._replace(target, category)
+            case "swap_two":
+                self._swap(target, entry.second, category)
+            case "rotate":
+                self._rotate(category)
+            case "redeal":
+                for player in game.alive():
+                    self._replace(player, category)
+            case "give":
+                for _ in range(effect.amount or 1):
+                    if item := self._find_item(target, category, effect.tag):
+                        game.loot.setdefault(target, []).append(item)
+                        entry.items.append(item.id)
+                if not entry.items:
+                    entry.outcome = "nothing"
+            case "steal":
+                state = self._state(target, category)
+                game.loot.setdefault(actor, []).append(state.model_copy(update={"open": True}, deep=True))
+                entry.items.append(state.id)
+                self._replace(target, category)
+            case "master":
+                self._state(target, "hobby").value = {"level": "master"}
+            case "scare":
+                state = self._state(target, "phobia")
+                state.value = {"level": PHOBIA[PHOBIA.index(state.value["level"]) + 1]}
+            case "illness":
+                if not self._sicken(entry, [target]):
+                    entry.outcome = "nothing"
             case "peek":
                 state = self._state(target, category)
                 self._note(actor, id=state.id, player=target, category=category, value=dict(state.value))
@@ -257,8 +298,7 @@ class Powers:
                     entry.outcome = "heal_failed"
             case "calm":
                 state = self._state(target, "phobia")
-                steps = ("overcome", "light", "medium", "severe")
-                state.value = {"level": steps[steps.index(state.value["level"]) - 1]}
+                state.value = {"level": PHOBIA[PHOBIA.index(state.value["level"]) - 1]}
                 entry.outcome = "calm_full" if state.value["level"] == "overcome" else "calm"
             case "revote":
                 self._revote(entry)
@@ -278,6 +318,39 @@ class Powers:
         first[category], second[category] = second[category], first[category]
         for player in (a, b):
             self._settle(player, category)
+
+    def _rotate(self, category: str) -> None:
+        """Каждый оставшийся получает карту соседа по кругу."""
+        circle = [p for p in self.game.order if p in self.game.alive()]
+        states = [self._state(p, category) for p in circle]
+        for index, player in enumerate(circle):
+            self.game.characters[player].cards[category] = states[index - 1]
+        for player in circle:
+            self._settle(player, category)
+
+    def _held(self) -> set[str]:
+        """Карты и приметы, которые уже есть у кого-то за столом."""
+        states = [c for ch in self.game.characters.values() for c in ch.cards.values()]
+        states += [c for items in self.game.loot.values() for c in items]
+        return {i for c in states for i in (c.id, c.value.get("quirk")) if i}
+
+    def _value(self, player: str, card: Card, held: set[str]) -> dict[str, int | str]:
+        quirks = pool(self.content, "quirk", self.room.settings)
+        return card_value(self.play.rng, card, self._state(player, "biology").value["age"], quirks, held)
+
+    def _find_item(self, player: str, category: str, tag: str | None) -> CardState | None:
+        held, settings = self._held(), self.room.settings
+        bio = self._state(player, "biology").value
+        items = [
+            c for c in pool(self.content, category, settings)
+            if c.id not in held and fits(c, bio["sex"], bio["age"], set())
+        ]
+        choice = [c for c in items if tag in c.tags] if tag else items
+        choice = [c for c in choice if c.id not in self.game.discarded] or choice or items
+        if not choice:
+            return None
+        card = pick(self.play.rng, choice, settings)
+        return CardState(id=card.id, value=self._value(player, card, held), open=True)
 
     def _exclusive(self, player: str, category: str) -> set[str]:
         others = (self._card(player, c) for c in CATEGORIES if c not in (category, "biology"))
@@ -301,20 +374,20 @@ class Powers:
 
     def _replace(self, player: str, category: str, only: Callable[[Card], bool] = lambda c: True) -> None:
         state, settings = self._state(player, category), self.room.settings
-        held = {c.id for ch in self.game.characters.values() for c in ch.cards.values()}
-        fresh = [
+        held = self._held()
+        unused = [
             c for c in pool(self.content, category, settings)
             if c.id not in held and only(c) and self._suits(player, category, c)
         ]
         # Сначала новые карты, и только если они кончились, уже сброшенные
-        choice = [c for c in fresh if c.id not in self.game.discarded] or fresh
+        choice = [c for c in unused if c.id not in self.game.discarded] or unused
         if not choice:
-            raise GameError("not_enough_cards")
+            return  # менять не на что: карта остаётся прежней
         card = pick(self.play.rng, choice, settings)
         if state.id:
             self.game.discarded.append(state.id)
         state.id = card.id
-        state.value = card_value(self.play.rng, card, self._state(player, "biology").value["age"])
+        state.value = self._value(player, card, held)
 
     def _worsen(self, player: str) -> None:
         state, card = self._state(player, "health"), self._card(player, "health")
@@ -420,8 +493,14 @@ class Powers:
                 entry.room = rng.choice(rooms) if rooms else None
             case "secret":
                 possible = not world.secret_open
-            case "replace":
+            case "replace" | "give":
                 entry.target, entry.category = rng.choice(alive), effect.category
+            case "rotate":
+                entry.category = effect.category
+            case "calm" | "scare":
+                people = [p for p in alive if p in self.targets(p, Effect(kind=effect.kind, who="any"))]
+                possible = bool(people)
+                entry.target = rng.choice(people) if people else None
             case "force":
                 people = [p for p in alive if self.play.closed(p)]
                 possible = bool(people)

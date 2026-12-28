@@ -14,7 +14,10 @@ function useOutcome(texts: CardTexts, name: Names) {
     let key = `out_${entry.outcome}`;
     if (entry.outcome === "capacity") key += `_${sign}`;
     if (entry.outcome === "supply") key = entry.amount ? `${key}_${entry.resource}_${sign}` : "out_nothing";
+    const items = entry.items.map((id) => (texts[id] ? local(texts[id]!.name) : "…")).join(", ");
     return t(key as MessageKey, {
+      items,
+      second: entry.second ? name(entry.second) : "",
       player: entry.player ? name(entry.player) : "",
       target: entry.target ? name(entry.target) : "",
       category: entry.category ? t(`cat_${entry.category}`).toLowerCase() : "",

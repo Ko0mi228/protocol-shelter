@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { describeCard } from "@/lib/cardText";
 import { useI18n } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
-import { CATEGORIES, type CardTexts, type Category, type Character } from "@/lib/types";
+import { CATEGORIES, type CardTexts, type CardState, type Category, type Character } from "@/lib/types";
 
 type Props = {
   character: Character;
+  loot: CardState[];
   texts: CardTexts;
   /** Идёт ход этого игрока, и карту можно вскрыть */
   canOpen: boolean;
@@ -15,7 +16,7 @@ type Props = {
   onOpen: (category: Category) => void;
 };
 
-export function MyCharacter({ character, texts, canOpen, mustOpen, onOpen }: Props) {
+export function MyCharacter({ character, loot, texts, canOpen, mustOpen, onOpen }: Props) {
   const i18n = useI18n();
   const { t, local } = i18n;
   const [open, setOpen] = useState<Category | null>(null);
@@ -103,6 +104,27 @@ export function MyCharacter({ character, texts, canOpen, mustOpen, onOpen }: Pro
           );
         })}
       </ul>
+      {loot.length > 0 && (
+        <section className="loot">
+          <h3>{t("loot")}</h3>
+          <ul className="cards">
+            {loot.map((item) => {
+              const category = item.id?.startsWith("large_") ? "large" : "backpack";
+              const { name, detail, text } = describeCard(category, item, texts, i18n);
+              return (
+                <li key={item.id} className="card" data-open="true">
+                  <div className="card-face">
+                    <span className="card-label">{t(`cat_${category}`)}</span>
+                    <strong>{name}</strong>
+                    {detail && <span className="card-detail">{detail}</span>}
+                    {text?.help && <p>{local(text.help)}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -21,6 +21,7 @@ RARE_DIVIDER = 5
 # Возраст: (от, до, вес)
 AGES = ((18, 30, 35), (31, 50, 40), (51, 70, 18), (71, 95, 7))
 ATTEMPTS = 100
+QUIRK_CHANCE = 45
 
 
 def game_seed(secret: str, code: str, year: int, players: int, settings: Settings, number: int) -> bytes:
@@ -55,9 +56,19 @@ def fits(card: Card, sex: str, age: int, exclusive: set[str]) -> bool:
     )
 
 
-def card_value(rng: Stream, card: Card, age: int) -> dict[str, int | str]:
-    """Стаж, степень или уровень: то, что пишется рядом с названием."""
+def fresh(cards: list[Card], avoid: set[str]) -> list[Card]:
+    """Без карт прошлых партий, пока есть из чего выбирать."""
+    return [c for c in cards if c.id not in avoid] or cards
+
+
+def card_value(
+    rng: Stream, card: Card, age: int, quirks: list[Card], used: set[str]
+) -> dict[str, int | str]:
+    """Стаж, степень, уровень или примета: то, что пишется рядом с названием."""
     match card.category:
+        case "backpack" | "large" | "trait" if rng.below(100) < QUIRK_CHANCE:
+            choice = [q for q in quirks if card.category in q.applies and q.id not in used]
+            return {"quirk": rng.choice(choice).id} if choice else {}
         case "profession":
             return {"years": rng.between(0, min(age - 18, 45))}
         case "health" if card.levels:
@@ -69,32 +80,47 @@ def card_value(rng: Stream, card: Card, age: int) -> dict[str, int | str]:
     return {}
 
 
-def _character(rng: Stream, pools: dict[str, list[Card]], used: set[str], settings: Settings) -> Character | None:
+def _character(
+    rng: Stream, pools: dict[str, list[Card]], quirks: list[Card], used: set[str], ages: set[int],
+    avoid: set[str], settings: Settings,
+) -> Character | None:
     sex = rng.choice(("male", "female"))
     low, high, _ = rng.weighted(AGES, [w for *_, w in AGES])
-    age = rng.between(low, high)
+    # Ровесников за столом не бывает: полос по возрасту хватает на всех
+    free = [a for a in range(low, high + 1) if a not in ages]
+    if not free:
+        return None
+    age = rng.choice(free)
+    ages.add(age)
     cards = {"biology": CardState(value={"sex": sex, "age": age})}
     exclusive: set[str] = set()
     for category, available in pools.items():
         candidates = [c for c in available if c.id not in used and fits(c, sex, age, exclusive)]
         if not candidates:
             return None
-        card = pick(rng, candidates, settings)
+        card = pick(rng, fresh(candidates, avoid), settings)
         used.add(card.id)
         exclusive.update(card.exclusive)
-        cards[category] = CardState(id=card.id, value=card_value(rng, card, age))
+        value = card_value(rng, card, age, quirks, used)
+        if "quirk" in value:
+            used.add(value["quirk"])
+        cards[category] = CardState(id=card.id, value=value)
     return Character(cards={category: cards[category] for category in CATEGORIES})
 
 
-def deal(content: Content, seed: bytes, players: int, settings: Settings) -> list[Character]:
+def deal(
+    content: Content, seed: bytes, players: int, settings: Settings, avoid: set[str] = frozenset()
+) -> list[Character]:
+    quirks = pool(content, "quirk", settings)
     pools = {c: pool(content, c, settings) for c in CATEGORIES if c != "biology"}
     for attempt in range(ATTEMPTS):
         # Последнему игроку могло не хватить подходящих карт: раздаём заново
         rng = Stream(derive(seed, "deal", attempt))
         used: set[str] = set()
+        ages: set[int] = set()
         characters: list[Character] = []
         while len(characters) < players:
-            character = _character(rng, pools, used, settings)
+            character = _character(rng, pools, quirks, used, ages, avoid, settings)
             if character is None:
                 break
             characters.append(character)
@@ -103,7 +129,9 @@ def deal(content: Content, seed: bytes, players: int, settings: Settings) -> lis
     raise GameError("not_enough_cards")
 
 
-def deal_specials(content: Content, seed: bytes, players: int, settings: Settings) -> list[list[str]]:
+def deal_specials(
+    content: Content, seed: bytes, players: int, settings: Settings, avoid: set[str] = frozenset()
+) -> list[list[str]]:
     """По 2 спецкарты из разных групп каждому."""
     available = pool(content, "special", settings)
     for attempt in range(ATTEMPTS):
@@ -114,7 +142,7 @@ def deal_specials(content: Content, seed: bytes, players: int, settings: Setting
                 choice = [c for c in left if all(c.effect.group != h.effect.group for h in hand)]
                 if not choice:
                     break
-                hand.append(pick(rng, choice, settings))
+                hand.append(pick(rng, fresh(choice, avoid), settings))
                 left.remove(hand[-1])
             if len(hand) < 2:
                 break
@@ -132,21 +160,25 @@ def seating(seed: bytes, players: list[str]) -> list[str]:
     return order
 
 
-def _several(rng: Stream, cards: list[Card], count: int, settings: Settings) -> list[str]:
+def _several(rng: Stream, cards: list[Card], count: int, settings: Settings, avoid: set[str]) -> list[str]:
     left, taken = list(cards), []
     for _ in range(min(count, len(left))):
-        card = pick(rng, left, settings)
+        card = pick(rng, fresh(left, avoid), settings)
         left.remove(card)
         taken.append(card.id)
     return taken
 
 
-def make_world(content: Content, seed: bytes, reroll: int, settings: Settings) -> World:
+def make_world(
+    content: Content, seed: bytes, reroll: int, settings: Settings, avoid: set[str] = frozenset()
+) -> World:
     rng = Stream(derive(seed, "world", reroll))
     # Катаклизм задаёт тему партии, поэтому свой пак почти всегда важнее общего слоя
-    cataclysm = pick(rng, pool(content, "cataclysm", settings), settings, pack_bonus=12)
+    cataclysm = pick(
+        rng, fresh(pool(content, "cataclysm", settings), avoid), settings, pack_bonus=12
+    )
     months = rng.between(*cataclysm.months)
-    rooms = _several(rng, pool(content, "room", settings), rng.between(6, 8), settings)
+    rooms = _several(rng, pool(content, "room", settings), rng.between(6, 8), settings, set())
     broken = rng.between(1, 3)
     return World(
         cataclysm=cataclysm.id,
@@ -159,6 +191,6 @@ def make_world(content: Content, seed: bytes, reroll: int, settings: Settings) -
         water_months=rng.between(max(2, months // 3), months + 2),
         rooms=rooms[broken:],
         broken_rooms=rooms[:broken],
-        features=_several(rng, pool(content, "feature", settings), 2, settings),
-        secret=pick(rng, pool(content, "secret", settings), settings).id,
+        features=_several(rng, pool(content, "feature", settings), 3, settings, avoid),
+        secret=pick(rng, fresh(pool(content, "secret", settings), avoid), settings).id,
     )

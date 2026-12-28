@@ -470,7 +470,12 @@ def test_every_event(event):
         case "force":
             assert t.state(log.target, log.category).open
         case "replace":
-            assert t.state(log.target, "backpack").id != before.characters[log.target].cards["backpack"].id
+            assert t.state(log.target, log.category).id != before.characters[log.target].cards[log.category].id
+        case "give":
+            assert [i.id for i in t.game.loot[log.target]] == log.items
+        case "rotate":
+            moved = [t.state(p, log.category).id for p in t.ids]
+            assert moved != [before.characters[p].cards[log.category].id for p in t.ids]
         case "illness":
             assert t.state(log.target, "health").value != before.characters[log.target].cards["health"].value
         case "none":
@@ -522,6 +527,7 @@ def test_random_games_keep_rules():
             game = t.game
             assert 1 <= game.capacity <= len(game.order) and set(game.exiled).isdisjoint(game.alive())
             held = [c.id for ch in game.characters.values() for c in ch.cards.values() if c.id]
+            held += [c.id for items in game.loot.values() for c in items]
             assert len(held) == len(set(held)) and all(len(ch.cards) == 10 for ch in game.characters.values())
             assert len(game.alive()) >= game.capacity
             for p, ch in game.characters.items():
@@ -531,7 +537,7 @@ def test_random_games_keep_rules():
                     assert generator.fits(card, bio["sex"], bio["age"], set()), card.id
         assert t.room.phase == "final", f"партия {seed} не закончилась"
         assert len(t.game.alive()) == t.game.capacity
-    assert len(kinds) >= 16
+    assert len(kinds) >= 22
 
 
 def step(t, rng, kinds):
@@ -566,6 +572,7 @@ def step(t, rng, kinds):
         Powers(t.play).use(
             actor, source.id, target, rng.choice(categories) if categories else None,
             rng.choice(options["rooms"]) if options["rooms"] is not None else None,
+            rng.choice([p for p in options["targets"] if p != target]) if options["pair"] else None,
         )
         kinds.add(source.effect.kind)
     elif game.stage == "reveal":

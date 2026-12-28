@@ -102,6 +102,19 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
                   })}
                 </dl>
               )}
+              {(game.loot[id] ?? []).length > 0 && (
+                <dl>
+                  <div>
+                    <dt>{t("loot")}</dt>
+                    <dd>
+                      {game.loot[id]!
+                        .map((item) => describeCard("backpack", item, texts, i18n))
+                        .map(({ name, detail }) => (detail ? `${name}, ${detail}` : name))
+                        .join("; ")}
+                    </dd>
+                  </div>
+                </dl>
+              )}
               {state.phase === "round" && !out && (
                 <p className="muted specials">{t("specialsLeft", { n: game.specialsLeft[id] ?? 0 })}</p>
               )}

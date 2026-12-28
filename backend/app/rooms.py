@@ -301,7 +301,7 @@ class RoomManager:
             case "use":
                 Powers(Play(room, time.time(), self._content)).use(
                     actor, message.get("card"), message.get("target"),
-                    message.get("category"), message.get("room"),
+                    message.get("category"), message.get("room"), message.get("second"),
                 )
             case "answer_offer":
                 Powers(Play(room, time.time(), self._content)).answer_offer(actor, message.get("accept"))

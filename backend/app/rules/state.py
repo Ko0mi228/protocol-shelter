@@ -120,6 +120,10 @@ class LogEntry(BaseModel):
     room: str | None = None
     resource: str | None = None
     amount: int = 0
+    # Второй игрок, если меняли местами двух других
+    second: str | None = None
+    # Полученные вещи. Добыча открыта всем
+    items: list[str] = []
 
 
 class Note(BaseModel):
@@ -188,6 +192,8 @@ class Game(BaseModel):
     # Из них тайные (подсмотреть, прогноз): отмена их не возвращает
     spent_secretly: list[str] = []
     discarded: list[str] = []
+    # Вещи сверх десяти карт, всегда вскрыты
+    loot: dict[str, list[CardState]] = {}
     # Действуют до ближайшего изгнания
     shields: list[str] = []
     extra_votes: dict[str, int] = {}
@@ -223,6 +229,8 @@ class Room(BaseModel):
     host_id: str
     players: list[Player]
     settings: Settings = Settings()
+    # Карты трёх прошлых партий: в новой они выпадают, только если других нет
+    recent: list[list[str]] = []
     games_started: int = 0
     game: Game | None = None
 

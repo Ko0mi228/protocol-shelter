@@ -109,6 +109,8 @@ def _powers(room: Room, game: Game, viewer_id: str, now: float, content: Content
         # Чужие спецкарты: сколько осталось, а в финале какие были
         "specialsLeft": {p: sum(c not in game.spent for c in cards) for p, cards in game.specials.items()},
         "specials": game.specials if final else {},
+        # Добыча вскрыта для всех
+        "loot": {p: [_card(item) for item in items] for p, items in game.loot.items()},
         "notes": [
             {"round": n.round, "id": n.id, "player": n.player, "category": n.category, "value": n.value}
             for n in game.notes.get(viewer_id, [])
@@ -179,6 +181,11 @@ def visible_ids(view: dict) -> set[str]:
     ids = {world["cataclysm"], world["secret"], *world["rooms"], *world["brokenRooms"], *world["features"]}
     for cards in game["characters"].values():
         ids.update(card["id"] for card in cards.values() if card)
+    states = [card for cards in game["characters"].values() for card in cards.values() if card]
+    states += [item for items in game["loot"].values() for item in items] + game["notes"]
+    ids.update(state["value"].get("quirk") for state in states)
+    ids.update(item["id"] for items in game["loot"].values() for item in items)
+    ids.update(item for entry in game["log"] for item in entry["items"])
     ids.update(power["id"] for power in game["powers"])
     ids.update(note["id"] for note in game["notes"])
     ids.update(entry["card"] for entry in game["log"])

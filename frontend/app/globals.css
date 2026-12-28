@@ -917,8 +917,13 @@ dd {
   }
 }
 
-.panel > ul + section {
+.panel-me > section,
+.panel-table > section {
   margin-top: 2.5rem;
+}
+
+.loot p {
+  margin: 0.375rem 0 0;
 }
 
 /* Козыри: сигнальный корешок отличает их от карт персонажа */

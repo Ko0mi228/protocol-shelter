@@ -104,6 +104,7 @@ function PowerForm({
 }) {
   const { t, local } = useI18n();
   const [target, setTarget] = useState<string | null>(null);
+  const [second, setSecond] = useState<string | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [room, setRoom] = useState<string | null>(null);
 
@@ -113,6 +114,7 @@ function PowerForm({
     (c) => !onlyClosed || (target !== null && !game.characters[target]?.[c]?.open),
   );
   const targetOk = !power.targets || (target !== null && power.targets.includes(target));
+  const pairOk = !power.pair || (second !== null && second !== target);
   const categoryOk = !categories || (category !== null && categories.includes(category));
   const roomOk = !power.rooms || (room !== null && power.rooms.includes(room));
 
@@ -121,13 +123,22 @@ function PowerForm({
       className="power-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onUse({ target, category, room });
+        onUse({ target, second, category, room });
       }}
     >
       {power.targets && (
         <Choice label={t("pickTarget")} options={power.targets} value={target} onPick={setTarget} text={name} />
       )}
-      {categories && targetOk && (
+      {power.pair && target && (
+        <Choice
+          label={t("pickSecond")}
+          options={power.targets!.filter((id) => id !== target)}
+          value={second}
+          onPick={setSecond}
+          text={name}
+        />
+      )}
+      {categories && targetOk && pairOk && (
         <Choice
           label={t("pickCategory")}
           options={categories}
@@ -146,7 +157,7 @@ function PowerForm({
         />
       )}
       <div className="player-actions">
-        <button className="button" disabled={!targetOk || !categoryOk || !roomOk}>
+        <button className="button" disabled={!targetOk || !pairOk || !categoryOk || !roomOk}>
           {t("powerConfirm", { name: cardName(texts, power.id, local) })}
         </button>
         <button type="button" className="button quiet" onClick={onCancel}>
