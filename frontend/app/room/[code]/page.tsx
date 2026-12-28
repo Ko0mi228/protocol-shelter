@@ -41,7 +41,10 @@ export default function RoomPage() {
     return (
       <main className="page">
         <h1>{t("joinTitle", { code })}</h1>
-        <p className="lead">{t("joinLead")}</p>
+        {/* Место пропало, пока игрок был без связи: например, его убрал ведущий */}
+        <p className="lead" role="status">
+          {t(ended === "bad_token" ? "seatLost" : "joinLead")}
+        </p>
         <EnterForm fixedCode={code} onEnter={setSession} />
       </main>
     );
