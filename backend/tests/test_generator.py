@@ -8,13 +8,12 @@ from app.rules import lobby, setup
 from app.rules.errors import GameError
 from app.rules.generator import deal, fits, game_seed, make_world, pool
 from app.rules.rng import Stream
-from app.rules.state import PACKS, Settings
+from app.rules.state import Settings
 
 CONTENT = load_content()
 SECRET = "s" * 32
 HUMORS, CHAOS = ("family", "dark", "adult", "all"), ("realism", "balance", "trash")
 # Каждый пак отдельно и все вместе. Наборы посередине только добавляют карты
-PACK_SETS = [[p] for p in PACKS] + [list(PACKS)]
 
 
 def seed(code="123456", year=2026, players=12, settings=None, number=1, secret=SECRET):
@@ -22,8 +21,8 @@ def seed(code="123456", year=2026, players=12, settings=None, number=1, secret=S
 
 
 def test_same_input_same_deal():
-    settings = Settings(packs=["dino", "space"], humor="all", chaos="trash")
-    same = Settings(packs=["space", "dino"], humor="all", chaos="trash")
+    settings = Settings(humor="all", chaos="trash")
+    same = Settings(humor="all", chaos="trash")
     fresh = load_content()
     assert deal(CONTENT, seed(settings=settings), 12, settings) == deal(fresh, seed(settings=same), 12, same)
     assert make_world(CONTENT, seed(), 0, settings) == make_world(fresh, seed(), 0, settings)
@@ -46,23 +45,22 @@ def test_known_deal_does_not_drift():
 EXPECTED = [474, 484, 759, 808, 320, 944]
 
 
-@pytest.mark.parametrize("packs, humor, chaos", list(itertools.product(PACK_SETS, HUMORS, CHAOS)))
-def test_twelve_players_with_any_settings(packs, humor, chaos):
-    settings = Settings(packs=packs, humor=humor, chaos=chaos)
-    allowed = {"common", *packs}
+@pytest.mark.parametrize("humor, chaos", list(itertools.product(HUMORS, CHAOS)))
+def test_twelve_players_with_any_settings(humor, chaos):
+    settings = Settings(humor=humor, chaos=chaos)
     for number in range(1, 9):
         key = seed(settings=settings, number=number)
         characters = deal(CONTENT, key, 12, settings)
         ids = [c.id for ch in characters for c in ch.cards.values() if c.id]
         assert len(ids) == len(set(ids)) == 12 * 9
         for character in characters:
-            check_character(character, allowed, humor)
+            check_character(character, humor)
         world = make_world(CONTENT, key, 0, settings)
-        assert CONTENT.cards[world.cataclysm].pack in allowed
+        assert not CONTENT.cards[world.cataclysm].blank
         assert world.rooms and world.broken_rooms and not set(world.rooms) & set(world.broken_rooms)
 
 
-def check_character(character, packs, humor):
+def check_character(character, humor):
     assert tuple(character.cards) == CATEGORIES
     bio = character.cards["biology"].value
     assert 18 <= bio["age"] <= 95
@@ -73,7 +71,7 @@ def check_character(character, packs, humor):
         if category == "biology":
             continue
         card = CONTENT.cards[state.id]
-        assert card.category == category and card.pack in packs
+        assert card.category == category and not card.blank
         assert humor == "all" or card.tone in ("family", humor)
         assert fits(card, bio["sex"], bio["age"], seen)
         seen.update(card.exclusive)
@@ -145,7 +143,7 @@ def test_year_is_kyiv_year():
 
 
 GOOD = {
-    "id": "trait_x", "category": "trait", "pack": "common", "tone": "family", "chaos": 0, "tags": [],
+    "id": "trait_x", "category": "trait", "tone": "family", "chaos": 0, "tags": [],
     "name": {"ru": "Имя", "uk": "Ім’я"}, "help": {"ru": "Текст", "uk": "Текст"},
 }
 
@@ -153,7 +151,7 @@ GOOD = {
 @pytest.mark.parametrize(
     "change",
     [{"tags": ["ghost"]}, {"help": None}, {"name": {"ru": "Имя", "uk": ""}}, {"name": {"ru": "Имя", "uk": "Имы"}},
-     {"name": {"ru": "Имя", "uk": "Iм’я"}}, {"chaos": 3}, {"pack": "ark"}, {"curable": True}, {"oops": 1}],
+     {"name": {"ru": "Имя", "uk": "Iм’я"}}, {"chaos": 3}, {"pack": "common"}, {"curable": True}, {"oops": 1}],
 )
 def test_broken_cards_are_rejected(change):
     Card.model_validate(GOOD)

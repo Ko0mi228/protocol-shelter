@@ -322,6 +322,7 @@ def test_undo_reveal_vote_and_limits():
 
 def test_undo_to_intro_and_from_final():
     table = Table(4)
+    table.room.settings.events = False  # событие могло бы раскрыть тайну раньше
     table.next()
     table.play.undo(table.host)
     assert table.room.phase == "intro"

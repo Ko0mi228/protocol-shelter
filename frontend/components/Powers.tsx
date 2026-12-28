@@ -149,7 +149,7 @@ function PowerForm({
       )}
       {power.rooms && (
         <Choice
-          label={t("pickRoom")}
+          label={t(power.kind === "feature" ? "pickFeature" : "pickRoom")}
           options={power.rooms}
           value={room}
           onPick={setRoom}

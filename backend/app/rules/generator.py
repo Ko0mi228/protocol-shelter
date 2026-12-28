@@ -15,7 +15,6 @@ TONES = {
     "adult": {"family", "adult"},
     "all": {"family", "dark", "adult"},
 }
-PACK_BONUS = 3
 TONE_BONUS = 2
 RARE_DIVIDER = 5
 # Возраст: (от, до, вес)
@@ -29,22 +28,19 @@ def game_seed(secret: str, code: str, year: int, players: int, settings: Setting
 
 
 def pool(content: Content, category: str, settings: Settings) -> list[Card]:
-    packs = {"common", *settings.packs}
     tones = TONES[settings.humor]
-    return [c for c in content.by_category.get(category, []) if c.pack in packs and c.tone in tones]
+    return [c for c in content.by_category.get(category, []) if c.tone in tones and not c.blank]
 
 
-def weight(card: Card, settings: Settings, pack_bonus: int = PACK_BONUS) -> int:
+def weight(card: Card, settings: Settings) -> int:
     value = CHAOS_WEIGHTS[settings.chaos][card.chaos]
-    if card.pack != "common":
-        value *= pack_bonus
     if card.tone != "family":
         value *= TONE_BONUS
     return max(1, value // RARE_DIVIDER) if card.rare else value
 
 
-def pick(rng: Stream, cards: list[Card], settings: Settings, **kwargs) -> Card:
-    return rng.weighted(cards, [weight(c, settings, **kwargs) for c in cards])
+def pick(rng: Stream, cards: list[Card], settings: Settings) -> Card:
+    return rng.weighted(cards, [weight(c, settings) for c in cards])
 
 
 def fits(card: Card, sex: str, age: int, exclusive: set[str]) -> bool:
@@ -173,10 +169,7 @@ def make_world(
     content: Content, seed: bytes, reroll: int, settings: Settings, avoid: set[str] = frozenset()
 ) -> World:
     rng = Stream(derive(seed, "world", reroll))
-    # Катаклизм задаёт тему партии, поэтому свой пак почти всегда важнее общего слоя
-    cataclysm = pick(
-        rng, fresh(pool(content, "cataclysm", settings), avoid), settings, pack_bonus=12
-    )
+    cataclysm = pick(rng, fresh(pool(content, "cataclysm", settings), avoid), settings)
     months = rng.between(*cataclysm.months)
     rooms = _several(rng, pool(content, "room", settings), rng.between(6, 8), settings, set())
     broken = rng.between(1, 3)

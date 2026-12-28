@@ -13,6 +13,7 @@ function useOutcome(texts: CardTexts, name: Names) {
     const sign = entry.amount < 0 ? "minus" : "plus";
     let key = `out_${entry.outcome}`;
     if (entry.outcome === "capacity") key += `_${sign}`;
+    if (entry.outcome === "months" || entry.outcome === "fertility") key += `_${sign}`;
     if (entry.outcome === "supply") key = entry.amount ? `${key}_${entry.resource}_${sign}` : "out_nothing";
     const items = entry.items.map((id) => (texts[id] ? local(texts[id]!.name) : "…")).join(", ");
     return t(key as MessageKey, {

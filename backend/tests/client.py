@@ -50,7 +50,7 @@ class Client:
             for card in cards.values():
                 assert card is None or card["open"] or player_id == self.id
         if game["vote"]:
-            assert set(game["vote"]) == {"kind", "candidates", "runoff", "voters", "voted", "mine"}
+            assert set(game["vote"]) == {"kind", "candidates", "runoff", "voters", "voted", "mine", "choices"}
         told = self.state["phase"] == "final" or any(e["outcome"] == "secret" for e in game["log"])
         assert told or game["world"]["secret"] is None
 

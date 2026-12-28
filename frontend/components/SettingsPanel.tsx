@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
-import { CHAOS, HUMORS, PACKS, type RoomState, type Settings } from "@/lib/types";
+import { CHAOS, HUMORS, type RoomState, type Settings } from "@/lib/types";
 
 const SPEECH = [0, 30, 45, 60, 90, 120];
 const DISCUSSION = [0, 120, 180, 300, 420, 600];
@@ -45,39 +45,6 @@ export function SettingsPanel({ state, send }: Props) {
       )}
       <fieldset disabled={!isHost}>
         <legend className="sr-only">{t("settings")}</legend>
-
-        <div className="setting">
-          <div className="setting-head">
-            <h3 id="packs">{t("packs")}</h3>
-            {isHost && settings.packs.length < PACKS.length && (
-              <button type="button" className="link" onClick={() => change({ packs: [...PACKS] })}>
-                {t("packsAll")}
-              </button>
-            )}
-          </div>
-          <div className="packs" role="group" aria-labelledby="packs">
-            {PACKS.map((pack) => {
-              const on = settings.packs.includes(pack);
-              return (
-                <label key={pack} className="pack">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    // Последний пак снять нельзя
-                    disabled={on && settings.packs.length === 1}
-                    onChange={() =>
-                      change({ packs: on ? settings.packs.filter((p) => p !== pack) : [...settings.packs, pack] })
-                    }
-                  />
-                  <span>
-                    <strong>{t(`pack_${pack}`)}</strong>
-                    <small>{t(`pack_${pack}_hint`)}</small>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
 
         <div className="setting" role="radiogroup" aria-labelledby="humor">
           <h3 id="humor">{t("humor")}</h3>

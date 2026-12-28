@@ -90,7 +90,7 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
 
   const shown = game.lastReveal;
   const shownCard = shown && game.characters[shown.player]?.[shown.category];
-  const shownText = shownCard && describeCard(shown.category, shownCard, texts, i18n);
+  const shownText = shown && shownCard?.open && describeCard(shown.category, shownCard, texts, i18n);
 
   return (
     <>
@@ -172,7 +172,9 @@ function Round({ state, game, texts, run, name }: Props & { name: (id: string) =
           {t("endTurn")}
         </button>
       )}
-      {game.stage === "discussion" && (
+      {mine && game.effects.excused.includes(state.you) && <p className="notice">{t("excusedNote")}</p>}
+      {game.effects.truce && game.stage !== "result" && <p className="notice">{t("truceNote")}</p>}
+      {game.stage === "discussion" && !game.effects.truce && (
         <p>
           {t(
             game.round === 1 && Object.keys(game.characters).length === 4 ? "discussionNoVote" : "discussionHint",

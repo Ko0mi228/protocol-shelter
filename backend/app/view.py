@@ -25,7 +25,6 @@ def view_for(
             {"id": p.id, "name": p.name, "online": p.id in online} for p in room.players
         ],
         "settings": {
-            "packs": room.settings.packs,
             "humor": room.settings.humor,
             "chaos": room.settings.chaos,
             "capacity": room.settings.capacity,
@@ -74,6 +73,7 @@ def _progress(room: Room, game: Game, viewer_id: str, now: float, content: Conte
             "voters": play.voters(),
             "voted": sorted(vote.ballots),
             "mine": vote.ballots.get(viewer_id),
+            "choices": play.choices(viewer_id),
         },
         "results": [_result(result) for result in game.results],
         "timer": timer and {
@@ -110,7 +110,9 @@ def _powers(room: Room, game: Game, viewer_id: str, now: float, content: Content
         "specialsLeft": {p: sum(c not in game.spent for c in cards) for p, cards in game.specials.items()},
         "specials": game.specials if final else {},
         # Добыча вскрыта для всех
-        "loot": {p: [_card(item) for item in items] for p, items in game.loot.items()},
+        "loot": {
+            p: [_loot(item, content) for item in items] for p, items in game.loot.items()
+        },
         "notes": [
             {"round": n.round, "id": n.id, "player": n.player, "category": n.category, "value": n.value}
             for n in game.notes.get(viewer_id, [])
@@ -120,6 +122,8 @@ def _powers(room: Room, game: Game, viewer_id: str, now: float, content: Content
         "effects": {
             "shields": game.shields, "muted": game.muted,
             "extra": game.extra_votes, "minus": game.minus_votes,
+            "marks": game.marks, "bans": game.bans, "judge": game.judge, "friends": game.friends,
+            "truce": game.truce == game.round and room.phase == "round", "excused": game.excused,
         },
         "revotable": powers.revotable(),
         "canOutside": (
@@ -140,12 +144,19 @@ def _result(result: VoteResult) -> dict:
         "byLot": result.by_lot,
         "extra": result.extra,
         "minus": result.minus,
+        "marks": result.marks,
+        "byJudge": result.by_judge,
         "cancelled": result.cancelled,
     }
 
 
 def _card(card: CardState) -> dict:
     return {"id": card.id, "value": card.value, "open": card.open}
+
+
+def _loot(item: CardState, content: Content) -> dict:
+    card = content.cards.get(item.id)
+    return {**_card(item), "category": card.category if card else "backpack"}
 
 
 def _character(character: Character, *, mine: bool) -> dict:
@@ -186,6 +197,7 @@ def visible_ids(view: dict) -> set[str]:
     ids.update(state["value"].get("quirk") for state in states)
     ids.update(item["id"] for items in game["loot"].values() for item in items)
     ids.update(item for entry in game["log"] for item in entry["items"])
+    ids.update(entry["room"] for entry in game["log"])
     ids.update(power["id"] for power in game["powers"])
     ids.update(note["id"] for note in game["notes"])
     ids.update(entry["card"] for entry in game["log"])

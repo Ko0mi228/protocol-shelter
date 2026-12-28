@@ -1,11 +1,7 @@
-export const PACKS = ["classic", "zombie", "space", "fantasy", "dino"] as const;
 export const HUMORS = ["family", "dark", "adult", "all"] as const;
 export const CHAOS = ["realism", "balance", "trash"] as const;
 
-export type Pack = (typeof PACKS)[number];
-
 export type Settings = {
-  packs: Pack[];
   humor: (typeof HUMORS)[number];
   chaos: (typeof CHAOS)[number];
   capacity: number | null;
@@ -21,7 +17,7 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type CardValue = { years?: number; sex?: "male" | "female"; age?: number; level?: string; quirk?: string };
+export type CardValue = { years?: number; sex?: "male" | "female"; age?: number; level?: string; quirk?: string; fertile?: "yes" | "no" };
 export type CardState = { id: string | null; value: CardValue; open: boolean };
 /** null = чужая закрытая карта: сервер не говорит о ней ничего */
 export type Character = Record<Category, CardState | null>;
@@ -48,6 +44,8 @@ export type Vote = {
   voters: string[];
   voted: string[];
   mine: string | null;
+  /** За кого этому игроку можно голосовать */
+  choices: string[];
 };
 export type VoteResult = {
   round: number;
@@ -59,6 +57,9 @@ export type VoteResult = {
   byLot: boolean;
   extra: Record<string, number>;
   minus: Record<string, number>;
+  marks: Record<string, number>;
+  /** Чей голос решил ничью */
+  byJudge: string | null;
   cancelled: boolean;
 };
 /** Спецкарта или способность профессии. null в списках = выбирать не нужно */
@@ -129,7 +130,7 @@ export type Game = {
   /** Чьи какие были: приходит только в финале */
   specials: Record<string, string[]>;
   /** Вещи сверх десяти карт, видны всем */
-  loot: Record<string, CardState[]>;
+  loot: Record<string, (CardState & { category: Category })[]>;
   notes: Note[];
   log: LogEntry[];
   offer: { sender: string; target: string } | null;
@@ -138,6 +139,13 @@ export type Game = {
     muted: string[];
     extra: Record<string, number>;
     minus: Record<string, number>;
+    marks: Record<string, number>;
+    /** Пары «кто, за кого» голосовать не может */
+    bans: [string, string][];
+    judge: string | null;
+    friends: Record<string, string>;
+    truce: boolean;
+    excused: string[];
   };
   revotable: string | null;
   canOutside: boolean;

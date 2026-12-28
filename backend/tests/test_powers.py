@@ -9,7 +9,7 @@ from app.rules import generator
 from app.rules.errors import GameError
 from app.rules.play import Play
 from app.rules.powers import Powers
-from app.rules.state import PACKS, CardState, Room, Settings
+from app.rules.state import CardState, Room, Settings
 from app.view import view_for
 from tests.test_play import CONTENT, NOW, Table, fails
 
@@ -78,7 +78,7 @@ def test_every_kind_is_covered_by_content():
 @pytest.mark.parametrize("humor", ["family", "dark", "adult", "all"])
 @pytest.mark.parametrize("chaos", ["realism", "balance", "trash"])
 def test_two_specials_of_different_groups_for_twelve(humor, chaos):
-    settings = Settings(packs=["classic"], humor=humor, chaos=chaos)
+    settings = Settings(humor=humor, chaos=chaos)
     for n in range(20):
         hands = generator.deal_specials(CONTENT, bytes([n]) * 32, 12, settings)
         dealt = [c for hand in hands for c in hand]
@@ -89,6 +89,8 @@ def test_two_specials_of_different_groups_for_twelve(humor, chaos):
 
 @pytest.mark.parametrize("card", [c for c in SPECIALS if c.effect.kind == "swap"], ids=lambda c: c.id)
 def test_swap(card):
+    if card.effect.category == "biology":
+        return  # отдельный тест в test_abilities.py
     t = Desk()
     a, b = t.ids[:2]
     category = card.effect.category or "extra"
@@ -476,10 +478,27 @@ def test_every_event(event):
         case "rotate":
             moved = [t.state(p, log.category).id for p in t.ids]
             assert moved != [before.characters[p].cards[log.category].id for p in t.ids]
+        case "redeal":
+            assert all(t.state(p, log.category).id != before.characters[p].cards[log.category].id for p in t.ids)
+        case "shuffle":
+            assert log.outcome == "nothing", "в начале партии ничего не вскрыто"
+        case "reveal_all":
+            assert all(t.state(p, log.category).open for p in t.ids)
+        case "strip":
+            assert CONTENT.cards[t.state(log.target, log.category).id].blank
+        case "age":
+            shift = t.state(log.target, "biology").value["age"] - before.characters[log.target].cards["biology"].value["age"]
+            assert shift * event.effect.amount >= 0
+        case "room_add":
+            assert set(after.rooms) - set(before.world.rooms) == set(log.items)
+        case "months":
+            assert after.months - before.world.months == event.effect.amount
         case "illness":
             assert t.state(log.target, "health").value != before.characters[log.target].cards["health"].value
         case "none":
             assert log.outcome == "nothing"
+        case kind:
+            assert kind in ("calm", "scare"), f"событие {kind} не проверяется"
 
 
 def test_event_with_nothing_to_do():
@@ -519,7 +538,7 @@ def test_random_games_keep_rules():
     for seed in range(24):
         rng = random.Random(seed)
         t = Table(rng.randint(4, 12), seed=seed)
-        t.room.settings = Settings(packs=list(PACKS), humor="all", chaos="trash")
+        t.room.settings = Settings(humor="all", chaos="trash")
         for _ in range(900):
             if t.room.phase == "final":
                 break
@@ -528,6 +547,7 @@ def test_random_games_keep_rules():
             assert 1 <= game.capacity <= len(game.order) and set(game.exiled).isdisjoint(game.alive())
             held = [c.id for ch in game.characters.values() for c in ch.cards.values() if c.id]
             held += [c.id for items in game.loot.values() for c in items]
+            held = [i for i in held if not CONTENT.cards[i].blank]
             assert len(held) == len(set(held)) and all(len(ch.cards) == 10 for ch in game.characters.values())
             assert len(game.alive()) >= game.capacity
             for p, ch in game.characters.items():
@@ -537,7 +557,7 @@ def test_random_games_keep_rules():
                     assert generator.fits(card, bio["sex"], bio["age"], set()), card.id
         assert t.room.phase == "final", f"партия {seed} не закончилась"
         assert len(t.game.alive()) == t.game.capacity
-    assert len(kinds) >= 22
+    assert len(kinds) >= 42, kinds
 
 
 def step(t, rng, kinds):
@@ -545,7 +565,7 @@ def step(t, rng, kinds):
     if game.stage == "vote":
         voter = next(p for p in t.play.voters() if p not in game.vote.ballots)
         poll = game.vote.kind == "poll"
-        options = ["yes", "no"] if poll else [p for p in game.vote.candidates if p != voter]
+        options = ["yes", "no"] if poll else t.play.choices(voter)
         t.play.ballot(voter, rng.choice(options), game.step)
         return
     roll = rng.random()
@@ -568,7 +588,7 @@ def step(t, rng, kinds):
         target = rng.choice(options["targets"]) if options["targets"] is not None else None
         categories = options["categories"]
         if categories and source.effect.kind in ("peek", "force"):
-            categories = t.play.closed(target)
+            categories = [c for c in categories if c in t.play.closed(target)]
         Powers(t.play).use(
             actor, source.id, target, rng.choice(categories) if categories else None,
             rng.choice(options["rooms"]) if options["rooms"] is not None else None,

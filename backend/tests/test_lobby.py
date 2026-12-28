@@ -61,7 +61,7 @@ def test_claim_and_leave():
 
 @pytest.mark.parametrize(
     "change",
-    [{"packs": []}, {"packs": ["ark"]}, {"humor": "x"}, {"chaos": 1}, {"capacity": 0},
+    [{"humor": "x"}, {"chaos": 1}, {"capacity": 0},
      {"capacity": True}, {"speech_seconds": -1}, {"discussion_seconds": 99999}, {"events": "да"}, {"extra": 1}],
 )
 def test_bad_settings(change):
@@ -71,9 +71,8 @@ def test_bad_settings(change):
     assert room.settings == before
 
 
-def test_pack_order_does_not_matter():
-    a = Settings(packs=["dino", "classic", "dino"])
-    assert a.packs == ["classic", "dino"]
+def test_old_rooms_with_packs_still_open():
+    assert Settings.model_validate({"packs": ["dino"], "humor": "dark"}) == Settings(humor="dark")
 
 
 @pytest.mark.parametrize("count, seats", [(4, 2), (5, 2), (7, 3), (12, 6)])

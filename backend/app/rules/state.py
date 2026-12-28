@@ -6,18 +6,15 @@ import secrets
 
 from typing import Literal
 
-from pydantic import model_validator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import model_validator, BaseModel, ConfigDict, Field
 
-Pack = Literal["classic", "zombie", "space", "fantasy", "dino"]
 Humor = Literal["family", "dark", "adult", "all"]
 Chaos = Literal["realism", "balance", "trash"]
-PACKS: tuple[Pack, ...] = ("classic", "zombie", "space", "fantasy", "dino")
 
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    packs: list[Pack] = Field(default=["classic"], min_length=1, max_length=len(PACKS))
     humor: Humor = "family"
     chaos: Chaos = "balance"
     # None = авто: половина игроков с округлением вниз
@@ -27,11 +24,11 @@ class Settings(BaseModel):
     discussion_seconds: int = Field(default=300, ge=0, le=1800)
     events: bool = True
 
-    @field_validator("packs")
+    @model_validator(mode="before")
     @classmethod
-    def canonical_packs(cls, value: list[Pack]) -> list[Pack]:
-        # Порядок выбора не должен менять раздачу
-        return [pack for pack in PACKS if pack in value]
+    def _no_packs(cls, data):
+        """Паки карт убраны, но остались в сохранённых комнатах и открытых вкладках."""
+        return {k: v for k, v in data.items() if k != "packs"} if isinstance(data, dict) else data
 
 
 class Player(BaseModel):
@@ -102,6 +99,12 @@ class VoteResult(BaseModel):
     minus: dict[str, int] = {}
     muted: list[str] = []
     shields: list[str] = []
+    marks: dict[str, int] = {}
+    bans: list[tuple[str, str]] = []
+    judge: str | None = None
+    friends: dict[str, str] = {}
+    # Ничью решил голос этого игрока
+    by_judge: str | None = None
     # Юрист отменил этот результат
     cancelled: bool = False
 
@@ -199,6 +202,18 @@ class Game(BaseModel):
     extra_votes: dict[str, int] = {}
     minus_votes: dict[str, int] = {}
     muted: list[str] = []
+    # Голоса против, добавленные спецкартами
+    marks: dict[str, int] = {}
+    # (кто, за кого) голосовать не может
+    bans: list[tuple[str, str]] = []
+    # Чей голос решает ничью
+    judge: str | None = None
+    # Кто за кого поручился: изгонят друга, поручитель пропустит следующее голосование
+    friends: dict[str, str] = {}
+    # Раунд, в котором решено никого не изгонять
+    truce: int = 0
+    # Кто в этом раунде не обязан вскрывать карты
+    excused: list[str] = []
     offer: Offer | None = None
     offer_refused_in: int = 0
     notes: dict[str, list[Note]] = {}

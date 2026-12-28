@@ -45,7 +45,7 @@ class Play:
 
     def cards_to_open(self) -> int:
         """Сколько карт говорящий ещё должен вскрыть на этом ходу."""
-        if self.speaker is None:
+        if self.speaker is None or self.speaker in self.game.excused:
             return 0
         quota = reveals_in_round(len(self.game.characters), self.game.round)
         return max(0, min(quota - self.game.opened_this_turn, len(self.closed(self.speaker))))
@@ -69,6 +69,8 @@ class Play:
             case "discussion":
                 if game.to_remove() <= 0:
                     return "final"
+                if game.truce == game.round:
+                    return "next_round"
                 if game.round > 1:
                     return "vote"
                 return "poll" if first_round_poll(len(game.characters)) else "next_round"
@@ -85,7 +87,14 @@ class Play:
         """Кто голосует сейчас. В опросе первого раунда голосуют все."""
         game = self.game
         muted = game.muted if game.vote and game.vote.kind == "exile" else []
-        return [p for p in game.alive() if p not in muted]
+        return [p for p in game.alive() if p not in muted and self.choices(p)]
+
+    def choices(self, player: str) -> list[str]:
+        """За что или за кого этот игрок может отдать голос."""
+        vote = self.game.vote
+        if vote is None or vote.kind == "poll":
+            return ["yes", "no"]
+        return [p for p in vote.candidates if p != player and (player, p) not in self.game.bans]
 
     # --- таймер ---
 
@@ -158,6 +167,7 @@ class Play:
         game.round += 1
         self.room.phase = "round"
         game.vote, game.votes_left, game.last_reveal, game.offer = None, 0, None, None
+        game.excused = []
         if game.round > 1 and self.room.settings.events:
             Powers(self).between_rounds()
         # Каждый круг начинает следующий за тем, кто начинал прошлый
@@ -191,7 +201,13 @@ class Play:
             if len(set(alive) - set(game.muted)) < 2:
                 game.muted = []
         game.vote, game.offer = Vote(kind=kind, candidates=candidates), None
+        self._someone_must_vote(2)
         self._enter("vote")
+
+    def _someone_must_vote(self, needed: int) -> None:
+        """Запреты спецкарт не должны оставить голосование без голосующих."""
+        if len(self.voters()) < needed:
+            self.game.bans = []
 
     def _open_exile_vote(self) -> None:
         game = self.game
@@ -287,7 +303,9 @@ class Play:
             raise GameError("muted")
         if choice == actor:
             raise GameError("not_yourself")
-        if choice not in (("yes", "no") if vote.kind == "poll" else vote.candidates):
+        if vote.kind == "exile" and (actor, choice) in self.game.bans:
+            raise GameError("vote_banned")
+        if choice not in self.choices(actor):
             raise GameError("no_such_player")
         vote.ballots[actor] = choice
         if len(vote.ballots) == len(self.voters()):
@@ -311,21 +329,32 @@ class Play:
             count[choice] += game.extra_votes.get(voter, 0)
         for player, votes in game.minus_votes.items():
             count[player] = max(0, count[player] - votes)
-        # Только те, за кого голосовали: телохранитель мог обнулить единственный голос
-        named = [p for p in vote.candidates if p in vote.ballots.values()]
+        for player, votes in game.marks.items():
+            count[player] += votes
+        # Только те, против кого есть голос: телохранитель мог обнулить единственный
+        named = [p for p in vote.candidates if p in vote.ballots.values() or p in game.marks]
         most = max(count[p] for p in named)
         leaders = [p for p in named if count[p] == most]
+        tie = len(leaders) > 1
+        by_judge = game.judge if tie and vote.ballots.get(game.judge) in leaders else None
+        if by_judge:
+            leaders = [vote.ballots[by_judge]]
         if len(leaders) > 1 and not vote.runoff:
             game.results.append(VoteResult(round=game.round, kind="exile", ballots=vote.ballots))
             game.vote = Vote(kind="exile", candidates=leaders, runoff=True)
+            self._someone_must_vote(1)
             self._enter("vote")
             return
         loser = self.rng.choice(leaders)
         result = VoteResult(
             round=game.round, kind="exile", ballots=vote.ballots, exiled=loser, by_lot=len(leaders) > 1,
             extra=game.extra_votes, minus=game.minus_votes, muted=game.muted, shields=game.shields,
+            marks=game.marks, bans=game.bans, judge=game.judge, friends=game.friends, by_judge=by_judge,
         )
-        game.extra_votes, game.minus_votes, game.muted, game.shields = {}, {}, [], []
+        game.extra_votes, game.minus_votes, game.marks, game.friends = {}, {}, {}, {}
+        game.shields, game.bans, game.judge = [], [], None
+        # Поручитель изгнанного молчит на следующем изгнании
+        game.muted = [p for p, friend in result.friends.items() if friend == loser]
         if vote.runoff:
             result.first_ballots = game.results.pop().ballots
         game.results.append(result)
@@ -369,6 +398,7 @@ class Play:
             self._open_vote("exile")
             return
         vote.ballots.pop(target, None)
+        self._someone_must_vote(1)
         if len(vote.ballots) == len(self.voters()):
             self._resolve()
 

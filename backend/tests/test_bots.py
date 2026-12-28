@@ -135,7 +135,7 @@ async def test_full_game_over_websocket(run_server, count, first_vote):
                 if vote["kind"] == "poll":
                     choice = "yes" if first_vote else "no"
                 else:
-                    choice = rng.choice([c for c in vote["candidates"] if c != voter])
+                    choice = rng.choice(by_id[voter].state["game"]["vote"]["choices"])
                 assert await by_id[voter].act("ballot", choice=choice, step=game["step"]) == "ok"
         else:
             if game["stage"]:

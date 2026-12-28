@@ -108,7 +108,7 @@ export function Table({ state, game, texts, run }: { state: RoomState; game: Gam
                     <dt>{t("loot")}</dt>
                     <dd>
                       {game.loot[id]!
-                        .map((item) => describeCard("backpack", item, texts, i18n))
+                        .map((item) => describeCard(item.category, item, texts, i18n))
                         .map(({ name, detail }) => (detail ? `${name}, ${detail}` : name))
                         .join("; ")}
                     </dd>

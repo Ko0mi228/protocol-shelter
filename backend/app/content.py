@@ -70,12 +70,17 @@ class Requires(Strict):
     max_age: int = 95
 
 
-# Что можно получить сверх своих десяти карт
-LOOT = ("backpack", "large")
+# Что можно получить сверх своих десяти карт и что можно отнять
+LOOT = ("backpack", "large", "hobby", "phobia", "trait", "extra")
+ITEMS = ("backpack", "large")
 GROUPS = {
-    "loot": ("give", "steal"), "swap": ("swap", "swap_two", "rotate"), "replace": ("replace", "redeal"),
-    "help": ("heal", "calm", "master"), "scare": ("illness", "scare"),
+    "loot": ("give", "steal", "inherit", "donate"), "swap": ("swap", "swap_two", "rotate", "shuffle"),
+    "replace": ("replace", "redeal", "renew"), "biology": ("rebirth", "age", "sex", "fertility"),
+    "help": ("heal", "calm", "master"), "scare": ("illness", "scare", "strip"),
+    "bunker": ("repair", "secret", "room_add", "room_swap", "feature"),
+    "open": ("force", "reveal_all"),
 }
+NEEDS_CATEGORY = ("rotate", "redeal", "shuffle", "reveal_all")
 
 
 class Effect(Strict):
@@ -86,6 +91,13 @@ class Effect(Strict):
         "break", "supply", "secret", "bonus", "revive", "heal", "heal_any", "calm", "revote",
         "guard", "forecast", "trade", "illness", "none",
         "give", "steal", "swap_two", "rotate", "redeal", "scare", "master",
+        # Карты
+        "shuffle", "reveal_all", "renew", "strip", "inherit", "donate", "quiet",
+        "rebirth", "age", "sex", "fertility",
+        # Голосование
+        "mark", "ban", "pact", "friend", "steal_vote", "isolate", "tiebreak", "truce",
+        # Мир
+        "cataclysm", "room_add", "room_swap", "feature", "months",
     ]
     who: Literal["self", "other", "any", "exiled"] | None = None
     # Пусто = категорию выбирает игрок
@@ -95,6 +107,8 @@ class Effect(Strict):
     system: str | None = None
     tag: str | None = None
     reward: Literal["shield", "double"] | None = None
+    # Играет только изгнанный
+    ghost: bool = False
 
     @model_validator(mode="after")
     def check(self):
@@ -106,10 +120,18 @@ class Effect(Strict):
             raise ValueError("capacity: нужен amount")
         if self.tag and self.tag not in TAGS:
             raise ValueError(f"неизвестный тег: {self.tag}")
-        if self.kind in ("give", "steal") and self.category not in LOOT:
-            raise ValueError("give и steal: только рюкзак или крупный инвентарь")
-        if self.kind in ("rotate", "redeal") and self.category in (None, "biology"):
-            raise ValueError("rotate и redeal: нужна category, кроме биологии")
+        if self.kind == "give" and self.category not in LOOT:
+            raise ValueError(f"give: category из {LOOT}")
+        if self.kind in ("steal", "strip", "inherit", "donate") and self.category not in ITEMS:
+            raise ValueError(f"{self.kind}: только рюкзак или крупный инвентарь")
+        if self.kind in NEEDS_CATEGORY and self.category is None:
+            raise ValueError(f"{self.kind}: нужна category")
+        if self.kind in ("rotate", "redeal", "shuffle") and self.category == "biology":
+            raise ValueError(f"{self.kind}: биологию так менять нельзя")
+        if self.kind in ("age", "fertility", "months") and not self.amount:
+            raise ValueError(f"{self.kind}: нужен amount")
+        if self.ghost and self.who == "self":
+            raise ValueError("изгнанный не может выбрать себя")
         if self.kind == "bonus" and not (self.tag in TAGS and self.reward):
             raise ValueError("bonus: нужны известный tag и reward")
         return self
@@ -117,10 +139,12 @@ class Effect(Strict):
     @property
     def group(self) -> str:
         """Две спецкарты игрока всегда из разных групп."""
+        if self.ghost:
+            return "ghost"
         for group, kinds in GROUPS.items():
             if self.kind in kinds:
                 return group
-        if self.kind in ("repair", "secret") or (self.kind == "supply" and self.amount > 0):
+        if self.kind == "supply" and self.amount > 0:
             return "bunker"
         return "sabotage" if self.kind in ("break", "supply") else self.kind
 
@@ -163,13 +187,38 @@ ABILITIES = {
     "shield_other": Effect(kind="shield", who="other"),
     "silence": Effect(kind="silence", who="other"),
     "secret": Effect(kind="secret"),
+    "mark": Effect(kind="mark", who="other"),
+    "ban": Effect(kind="ban", who="other"),
+    "pact": Effect(kind="pact", who="other"),
+    "friend": Effect(kind="friend", who="other"),
+    "steal_vote": Effect(kind="steal_vote", who="other"),
+    "isolate": Effect(kind="isolate", who="other"),
+    "tiebreak": Effect(kind="tiebreak"),
+    "truce": Effect(kind="truce"),
+    "room_add": Effect(kind="room_add"),
+    "room_swap": Effect(kind="room_swap"),
+    "feature": Effect(kind="feature"),
+    "months": Effect(kind="months", amount=-2),
+    # Карты и биология
+    "strip": Effect(kind="strip", who="other", category="backpack"),
+    "inherit": Effect(kind="inherit", who="exiled", category="large"),
+    "donate": Effect(kind="donate", who="other", category="backpack"),
+    "renew": Effect(kind="renew", who="self"),
+    "quiet": Effect(kind="quiet", who="any"),
+    "younger": Effect(kind="age", who="any", amount=-15),
+    "sex_change": Effect(kind="sex", who="other"),
+    "fertile": Effect(kind="fertility", who="any", amount=1),
+    "second_hobby": Effect(kind="give", who="any", category="hobby"),
+    "shuffle_trait": Effect(kind="shuffle", category="trait"),
+    "shuffle_health": Effect(kind="shuffle", category="health"),
+    "all_health": Effect(kind="reveal_all", category="health"),
+    "all_phobia": Effect(kind="reveal_all", category="phobia"),
 }
 
 
 class Card(Strict):
     id: str = Field(pattern=r"^[a-z]+(_[a-z0-9]+)+$")
     category: str
-    pack: Literal["common", "classic", "zombie", "space", "fantasy", "dino"]
     tone: Literal["family", "dark", "adult"]
     chaos: Literal[0, 1, 2]
     tags: list[str]
@@ -186,6 +235,8 @@ class Card(Strict):
     # Спецкарты и события
     effect: Effect | None = None
     rare: bool = False
+    # Пустышка вместо отнятой вещи: не раздаётся
+    blank: bool = False
     # Только у примет: к картам каких категорий подходит
     applies: list[str] = []
     mood: Literal["good", "bad"] | None = None

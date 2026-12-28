@@ -418,16 +418,11 @@ fieldset {
   border-bottom: 1px solid var(--seam);
 }
 
-.setting-head,
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.setting-head {
-  min-height: 2.75rem;
 }
 
 .row {
@@ -449,23 +444,6 @@ input[type="checkbox"] {
   height: 1.5rem;
   margin: 0.25rem 0;
   accent-color: var(--signal);
-}
-
-.pack {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  min-height: 3.25rem;
-}
-
-.pack strong,
-.pack small {
-  display: block;
-}
-
-.pack small {
-  color: var(--dust);
-  font-size: 0.875rem;
 }
 
 .segments {

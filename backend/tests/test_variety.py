@@ -42,7 +42,7 @@ def test_next_games_bring_new_cards():
         setup.start(room, table.host, CONTENT, "s" * 32, 2026)
     for i, first in enumerate(dealt):
         for second in dealt[i + 1:]:
-            # Телосложений 78: на четыре партии по 12 хватает, повторов быть не должно
+            # Телосложений хватает на четыре партии по 12, повторов быть не должно
             assert first.isdisjoint(second)
 
 
@@ -55,10 +55,9 @@ def test_world_reroll_never_repeats_cataclysm():
         setup.reroll_world(room, table.host, CONTENT, "s" * 32)
 
 
-@kind("give")
+@pytest.mark.parametrize("card", [c for c in SPECIALS if c.effect.kind == "give" and not c.effect.ghost], ids=lambda c: c.id)
 def test_give(card):
     t = Desk(seed=3)
-    t.room.settings.packs = ["zombie", "space", "fantasy", "dino", "classic"]
     t.room.settings.humor = "all"
     a, b = t.ids[:2]
     owner = b if card.effect.who == "other" else a
@@ -93,6 +92,8 @@ def test_swap_two_others(card):
     a, b, c = t.ids[:3]
     category = card.effect.category or "phobia"
     choice = None if card.effect.category else category
+    if category == "biology":
+        return  # проверяется отдельно
     for p, n in ((b, 0), (c, 1)):
         plain = [x for x in CONTENT.by_category[category] if x.requires == type(x.requires)() and not x.exclusive]
         t.game.characters[p].cards[category].id = plain[n].id

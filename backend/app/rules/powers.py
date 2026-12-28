@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from ..content import CATEGORIES, Card, Effect
 from .errors import GameError
-from .generator import card_value, fits, pick, pool
+from .generator import AGES, card_value, fits, pick, pool
 from .rng import Stream, derive
 from .state import CardState, LogEntry, Note, Offer
 
@@ -74,7 +74,10 @@ class Powers:
             # Юрист может отменить и собственное изгнание
             loser = self.revotable()
             return None if loser and (actor in alive or actor == loser) else "only_after_vote"
-        if actor not in alive:
+        if effect.ghost:
+            if actor not in game.exiled:
+                return "only_when_exiled"
+        elif actor not in alive:
             return "exiled_cannot_act"
         stages = ("reveal", "discussion", "result") if effect.kind in LATE else ("reveal", "discussion")
         if game.stage not in stages:
@@ -96,6 +99,24 @@ class Powers:
                 return "secret_known"
             case "forecast" if not self.room.settings.events:
                 return "events_off"
+            case "truce" if game.round == 1 or game.truce == game.round:
+                return "not_now"
+            case "quiet" if game.round == 1 or game.stage != "reveal":
+                return "not_now"
+            case "tiebreak" if game.judge:
+                return "judge_taken"
+            case "shuffle" if len(self._opened(effect.category)) < 2:
+                return "few_open"
+            case "reveal_all" if all(self._state(p, effect.category).open for p in alive):
+                return "all_open"
+            case "renew" if not self.options(actor, source)["categories"]:
+                return "few_open"
+            case "donate" if self._blank(actor, effect.category):
+                return "nothing_to_give"
+            case "room_add" | "room_swap" if not self._new_world("room"):
+                return "no_target"
+            case "months" if self.game.world.months + effect.amount < 1:
+                return "no_target"
             case "trade" if game.offer or game.offer_refused_in == game.round:
                 return "offer_wait"
         if effect.who and len(self.targets(actor, effect)) < (2 if effect.kind == "swap_two" else 1):
@@ -108,6 +129,21 @@ class Powers:
             c.open and c.id in self.content.cards and tag in self.content.cards[c.id].tags for c in cards
         )
 
+    def _opened(self, category: str) -> list[str]:
+        """Оставшиеся в игре, у кого эта карта вскрыта, по порядку круга."""
+        alive = self.game.alive()
+        return [p for p in self.game.order if p in alive and self._state(p, category).open]
+
+    def _blank(self, player: str, category: str) -> bool:
+        card = self._card(player, category)
+        return bool(card and card.blank)
+
+    def _new_world(self, category: str) -> list[Card]:
+        """Комнаты или особенности, которых в бункере ещё нет."""
+        world = self.game.world
+        have = {*world.rooms, *world.broken_rooms, *world.features, world.cataclysm}
+        return [c for c in pool(self.content, category, self.room.settings) if c.id not in have]
+
     def _can_shield(self, target: str) -> bool:
         left = [p for p in self.game.alive() if p not in self.game.shields and p != target]
         return target not in self.game.shields and len(left) >= 2
@@ -116,7 +152,7 @@ class Powers:
         """Кого можно выбрать. Список видит игрок, поэтому он строится только на открытом."""
         game = self.game
         if effect.who == "exiled":
-            return list(game.exiled)
+            return [p for p in game.exiled if effect.kind != "inherit" or not self._blank(p, effect.category)]
         if effect.who == "self":
             people = [actor]
         else:
@@ -129,9 +165,24 @@ class Powers:
                     return effect.category in closed if effect.category else bool(closed)
                 case "shield":
                     return self._can_shield(player)
-                case "silence":
+                case "silence" | "steal_vote" | "isolate":
+                    if effect.kind == "isolate" and not self._can_shield(player):
+                        return False
                     voters = [p for p in game.alive() if p not in game.muted and p != player]
                     return player not in game.muted and len(voters) >= 2
+                case "steal" | "strip":
+                    return not self._blank(player, effect.category)
+                case "quiet":
+                    started = player == self.play.speaker and game.opened_this_turn > 0
+                    return player in game.turns and player not in game.excused and not started
+                case "fertility":
+                    # Биология бывает закрыта, поэтому сверяемся только с тем, что объявлено всем
+                    wanted = "yes" if effect.amount > 0 else "no"
+                    return self._state(player, "biology").value.get("fertile") != wanted
+                case "ban":
+                    return (player, actor) not in game.bans
+                case "pact":
+                    return (player, actor) not in game.bans or (actor, player) not in game.bans
                 case "heal" | "heal_any":
                     state, card = self._state(player, "health"), self._card(player, "health")
                     return bool(
@@ -155,7 +206,13 @@ class Powers:
         categories = None
         if effect.kind in ("swap", "swap_two", "replace", "peek", "force") and effect.category is None:
             categories = list(CATEGORIES if effect.kind in ("peek", "force") else CHANGEABLE)
-        rooms = {"repair": self.game.world.broken_rooms, "break": self.game.world.rooms}.get(effect.kind)
+        if effect.kind == "renew":
+            categories = [c for c in CHANGEABLE if self._state(actor, c).open]
+        world = self.game.world
+        rooms = {
+            "repair": world.broken_rooms, "break": world.rooms,
+            "room_swap": world.rooms + world.broken_rooms, "feature": world.features,
+        }.get(effect.kind)
         return {
             "targets": self.targets(actor, effect) if choose_target else None,
             "categories": categories,
@@ -222,6 +279,71 @@ class Powers:
                 self._swap(actor, target, category)
             case "replace":
                 self._replace(target, category)
+            case "shuffle":
+                self._shuffle(category)
+            case "reveal_all":
+                for player in game.alive():
+                    self._state(player, category).open = True
+            case "renew":
+                self._replace(target, category)
+                self._state(target, category).open = False
+            case "strip":
+                self._empty(target, category)
+            case "inherit" | "donate":
+                giver, taker = (target, actor) if effect.kind == "inherit" else (actor, target)
+                state = self._state(giver, category)
+                game.loot.setdefault(taker, []).append(state.model_copy(update={"open": True}, deep=True))
+                entry.items.append(state.id)
+                if effect.kind == "inherit":
+                    self._empty(giver, category)
+                else:
+                    self._replace(giver, category)
+            case "quiet":
+                game.excused.append(target)
+            case "rebirth" | "age" | "sex":
+                self._change_biology(target, effect)
+            case "fertility":
+                self._state(target, "biology").value["fertile"] = "yes" if effect.amount > 0 else "no"
+                entry.amount = effect.amount
+            case "mark":
+                game.marks[target] = game.marks.get(target, 0) + 1
+            case "ban":
+                game.bans.append((target, actor))
+            case "pact":
+                game.bans += [p for p in ((target, actor), (actor, target)) if p not in game.bans]
+            case "friend":
+                game.friends[actor] = target
+                game.extra_votes[actor] = game.extra_votes.get(actor, 0) + 1
+            case "steal_vote":
+                game.muted.append(target)
+                game.extra_votes[actor] = game.extra_votes.get(actor, 0) + 1
+            case "isolate":
+                game.muted.append(target)
+                game.shields.append(target)
+            case "tiebreak":
+                game.judge = actor
+            case "truce":
+                game.truce = game.round
+            case "cataclysm":
+                card = pick(self.play.rng, self._new_world("cataclysm"), self.room.settings)
+                world.cataclysm = card.id
+                for field in ("survivors", "destruction", "months"):
+                    setattr(world, field, self.play.rng.between(*getattr(card, field)))
+                entry.items.append(card.id)
+            case "room_add" | "room_swap":
+                card = pick(self.play.rng, self._new_world("room"), self.room.settings)
+                for rooms in (world.rooms, world.broken_rooms):
+                    if room in rooms:
+                        rooms.remove(room)
+                world.rooms.append(card.id)
+                entry.items.append(card.id)
+            case "feature":
+                card = pick(self.play.rng, self._new_world("feature"), self.room.settings)
+                world.features[world.features.index(room)] = card.id
+                entry.items.append(card.id)
+            case "months":
+                world.months += effect.amount
+                entry.amount = effect.amount
             case "swap_two":
                 self._swap(target, entry.second, category)
             case "rotate":
@@ -319,6 +441,40 @@ class Powers:
         for player in (a, b):
             self._settle(player, category)
 
+    def _shuffle(self, category: str) -> None:
+        """Вскрытые карты собирают, тасуют и раздают тем же людям."""
+        people = self._opened(category)
+        states, left = [self._state(p, category) for p in people], list(range(len(people)))
+        order: list[int] = []
+        while left:
+            order.append(left.pop(self.play.rng.below(len(left))))
+        if order == sorted(order):
+            order = order[1:] + order[:1]
+        for player, index in zip(people, order):
+            self.game.characters[player].cards[category] = states[index]
+        for player in people:
+            self._settle(player, category)
+
+    def _empty(self, player: str, category: str) -> None:
+        blank = next(c for c in self.content.by_category[category] if c.blank)
+        state = self._state(player, category)
+        self.game.discarded.append(state.id)
+        state.id, state.value, state.open = blank.id, {}, True
+
+    def _change_biology(self, player: str, effect: Effect) -> None:
+        value, rng = self._state(player, "biology").value, self.play.rng
+        taken = {ch.cards["biology"].value["age"] for ch in self.game.characters.values()}
+        low, high = AGES[0][0], AGES[-1][1]
+        free = [a for a in range(low, high + 1) if a not in taken]
+        if effect.kind == "sex" or (effect.kind == "rebirth" and rng.below(2)):
+            value["sex"] = "female" if value["sex"] == "male" else "male"
+        if effect.kind == "rebirth":
+            value["age"] = rng.choice(free)
+        elif effect.kind == "age":
+            wanted = min(high, max(low, value["age"] + effect.amount))
+            value["age"] = min(free, key=lambda a: (abs(a - wanted), a))
+        self._settle(player, "biology")
+
     def _rotate(self, category: str) -> None:
         """Каждый оставшийся получает карту соседа по кругу."""
         circle = [p for p in self.game.order if p in self.game.alive()]
@@ -365,6 +521,11 @@ class Powers:
 
         Отказать нельзя: отказ выдал бы содержимое закрытой карты.
         """
+        if category == "biology":
+            # Другой пол или возраст: проверяем все остальные карты
+            for other in CHANGEABLE:
+                self._settle(player, other)
+            return
         state, card = self._state(player, category), self._card(player, category)
         if card and not self._suits(player, category, card):
             self._replace(player, category)
@@ -413,6 +574,8 @@ class Powers:
         # Голосуют заново на тех же условиях
         game.extra_votes, game.minus_votes = dict(last.extra), dict(last.minus)
         game.muted, game.shields = list(last.muted), list(last.shields)
+        game.marks, game.bans = dict(last.marks), list(last.bans)
+        game.judge, game.friends = last.judge, dict(last.friends)
         game.votes_left += 1
         self.play._open_vote("exile")
 
@@ -495,8 +658,22 @@ class Powers:
                 possible = not world.secret_open
             case "replace" | "give":
                 entry.target, entry.category = rng.choice(alive), effect.category
-            case "rotate":
+            case "rotate" | "redeal":
                 entry.category = effect.category
+            case "shuffle":
+                entry.category = effect.category
+                possible = len(self._opened(effect.category)) >= 2
+            case "reveal_all":
+                entry.category = effect.category
+                possible = any(effect.category in self.play.closed(p) for p in alive)
+            case "strip" | "age" | "sex" | "rebirth":
+                people = [p for p in alive if effect.kind != "strip" or not self._blank(p, effect.category)]
+                possible = bool(people)
+                entry.target, entry.category = rng.choice(people) if people else None, effect.category
+            case "room_add":
+                possible = bool(self._new_world("room"))
+            case "months":
+                possible = world.months + effect.amount >= 1
             case "calm" | "scare":
                 people = [p for p in alive if p in self.targets(p, Effect(kind=effect.kind, who="any"))]
                 possible = bool(people)

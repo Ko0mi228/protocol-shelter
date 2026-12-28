@@ -18,13 +18,13 @@ async def test_twelve_players_and_no_secret_leaks(run_server):
     assert host.state["capacity"] == 6
     assert post(url, "/api/join", {"code": host.code, "name": "Лишний"}).json() == {"error": "room_full"}
 
-    settings = {**host.state["settings"], "packs": ["space", "zombie"], "humor": "dark"}
+    settings = {**host.state["settings"], "humor": "dark", "chaos": "trash"}
     assert await clients[3].act("set_settings", settings=settings) == "host_only"
     assert await host.act("set_settings", settings=settings) == "ok"
     for client in clients:
         if client.state["settings"]["humor"] != "dark":
             await client.until(lambda s: s["settings"]["humor"] == "dark")
-        assert client.state["settings"]["packs"] == ["zombie", "space"]
+        assert client.state["settings"]["chaos"] == "trash"
 
     wire = "\n".join(frame for client in clients for frame in client.frames)
     assert "token" not in wire
@@ -136,7 +136,7 @@ async def test_deal_never_leaks_closed_cards(run_server, count):
     url = run_server()
     clients = await make_room(url, count)
     host = clients[0]
-    settings = {**host.state["settings"], "packs": ["classic", "zombie", "space", "fantasy", "dino"], "humor": "all"}
+    settings = {**host.state["settings"], "humor": "all"}
     assert await host.act("set_settings", settings=settings) == "ok"
     assert await clients[1].act("start") == "host_only"
     assert await host.act("start") == "ok"

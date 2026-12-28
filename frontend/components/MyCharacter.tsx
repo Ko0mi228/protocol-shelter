@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { describeCard } from "@/lib/cardText";
 import { useI18n } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
-import { CATEGORIES, type CardTexts, type CardState, type Category, type Character } from "@/lib/types";
+import { CATEGORIES, type CardTexts, type Game, type Category, type Character } from "@/lib/types";
 
 type Props = {
   character: Character;
-  loot: CardState[];
+  loot: Game["loot"][string];
   texts: CardTexts;
   /** Идёт ход этого игрока, и карту можно вскрыть */
   canOpen: boolean;
@@ -109,7 +109,7 @@ export function MyCharacter({ character, loot, texts, canOpen, mustOpen, onOpen 
           <h3>{t("loot")}</h3>
           <ul className="cards">
             {loot.map((item) => {
-              const category = item.id?.startsWith("large_") ? "large" : "backpack";
+              const { category } = item;
               const { name, detail, text } = describeCard(category, item, texts, i18n);
               return (
                 <li key={item.id} className="card" data-open="true">

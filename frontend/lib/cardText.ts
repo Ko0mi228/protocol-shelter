@@ -10,7 +10,9 @@ export function describeCard(category: Category, card: CardState, texts: CardTex
   const { value } = card;
   const text = card.id ? texts[card.id] : undefined;
   if (category === "biology") {
-    return { name: value.sex ? t(`sex_${value.sex}`) : "", detail: count("years", value.age ?? 0), text };
+    const years = count("years", value.age ?? 0);
+    const detail = value.fertile ? `${years}, ${t(`fertile_${value.fertile}`)}` : years;
+    return { name: value.sex ? t(`sex_${value.sex}`) : "", detail, text };
   }
   let detail = "";
   if (value.years !== undefined) {

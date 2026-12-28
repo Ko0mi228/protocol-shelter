@@ -15,7 +15,7 @@ export function Ballot({
   const { t } = i18n;
   const [choice, setChoice] = useState<string | null>(vote.mine);
   const voters = vote.voters;
-  const { shields, muted, extra, minus } = game.effects;
+  const { shields, muted, extra, minus, marks, bans, judge } = game.effects;
   const names = (ids: string[]) => ids.map(name).join(", ");
   const waiting = voters.filter((id) => !vote.voted.includes(id));
   const canVote = voters.includes(state.you);
@@ -28,7 +28,13 @@ export function Ballot({
       {vote.kind === "exile" && (
         <>
           {muted.includes(state.you) && <p className="notice">{t("mutedYou")}</p>}
-          <Modifiers extra={extra} minus={minus} name={name} />
+          <Modifiers extra={extra} minus={minus} marks={marks} name={name} />
+          {bans.map(([voter, candidate]) => (
+            <p key={voter + candidate} className="muted">
+              {t("banNote", { name: name(voter), target: name(candidate) })}
+            </p>
+          ))}
+          {judge && <p className="muted">{t("judgeNote", { name: name(judge) })}</p>}
           {shields.length > 0 && <p className="muted">{t("shielded", { names: names(shields) })}</p>}
         </>
       )}
@@ -55,9 +61,7 @@ export function Ballot({
             if (choice) void cast(choice);
           }}
         >
-          {vote.candidates
-            .filter((id) => id !== state.you)
-            .map((id) => {
+          {vote.choices.map((id) => {
               const job = game.characters[id]?.profession;
               return (
                 <label key={id}>
@@ -84,8 +88,8 @@ export function Ballot({
 }
 
 function Modifiers({
-  extra, minus, name,
-}: { extra: Record<string, number>; minus: Record<string, number>; name: Names }) {
+  extra, minus, marks, name,
+}: Record<"extra" | "minus" | "marks", Record<string, number>> & { name: Names }) {
   const { t } = useI18n();
   const names = (ids: string[]) => ids.map(name).join(", ");
   return (
@@ -96,6 +100,9 @@ function Modifiers({
       {Object.keys(minus).length > 0 && (
         <p className="muted">{t("minusNote", { names: names(Object.keys(minus)) })}</p>
       )}
+      {Object.keys(marks).length > 0 && (
+        <p className="muted">{t("markNote", { names: names(Object.keys(marks)) })}</p>
+      )}
     </>
   );
 }
@@ -105,15 +112,19 @@ type TallyProps = {
   label: Names;
   extra?: Record<string, number>;
   minus?: Record<string, number>;
+  marks?: Record<string, number>;
 };
 
-function Tally({ ballots, label, extra = {}, minus = {} }: TallyProps) {
+function Tally({ ballots, label, extra = {}, minus = {}, marks = {} }: TallyProps) {
   const total = (choice: string, voters: string[]) =>
-    Math.max(0, voters.reduce((sum, id) => sum + 1 + (extra[id] ?? 0), 0) - (minus[choice] ?? 0));
+    Math.max(0, voters.reduce((sum, id) => sum + 1 + (extra[id] ?? 0), 0) - (minus[choice] ?? 0)) +
+    (marks[choice] ?? 0);
   const groups = new Map<string, string[]>();
   for (const [voter, choice] of Object.entries(ballots)) {
     groups.set(choice, [...(groups.get(choice) ?? []), voter]);
   }
+  // Метка спецкарты считается, даже если живых голосов против игрока нет
+  for (const marked of Object.keys(marks)) if (!groups.has(marked)) groups.set(marked, []);
   return (
     <dl className="tally">
       {[...groups]
@@ -146,16 +157,17 @@ export function Result({ result, name }: { result: VoteResult; name: Names }) {
             {t("exiledIs", { name: name(result.exiled!) })}
           </p>
           {result.cancelled && <p>{t("cancelledVote")}</p>}
-          <Modifiers extra={result.extra} minus={result.minus} name={name} />
+          <Modifiers extra={result.extra} minus={result.minus} marks={result.marks} name={name} />
+          {result.byJudge && <p>{t("judgeDecided", { name: name(result.byJudge) })}</p>}
           {result.firstBallots && <p>{t(result.byLot ? "byLot" : "afterRunoff")}</p>}
         </>
       )}
       <h3>{t(result.firstBallots ? "runoffTitle" : "whoVoted")}</h3>
-      <Tally ballots={result.ballots} label={label} extra={result.extra} minus={result.minus} />
+      <Tally ballots={result.ballots} label={label} extra={result.extra} minus={result.minus} marks={result.marks} />
       {result.firstBallots && (
         <>
           <h3>{t("firstVote")}</h3>
-          <Tally ballots={result.firstBallots} label={label} extra={result.extra} minus={result.minus} />
+          <Tally ballots={result.firstBallots} label={label} extra={result.extra} minus={result.minus} marks={result.marks} />
         </>
       )}
     </>
