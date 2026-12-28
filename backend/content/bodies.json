@@ -76,5 +76,21 @@
   {"id": "body_skeleton", "pack": "common", "tone": "dark", "chaos": 0, "tags": ["panic"], "name": {"ru": "Учебное пособие по анатомии", "uk": "Навчальний посібник з анатомії"}},
   {"id": "body_lunch", "pack": "common", "tone": "dark", "chaos": 0, "tags": ["panic", "food"], "name": {"ru": "По оценке соседей, хватит на месяц", "uk": "За оцінкою сусідів, вистачить на місяць"}},
   {"id": "body_bust", "pack": "common", "tone": "adult", "chaos": 0, "tags": ["morale"], "name": {"ru": "Бюст прибывает в комнату первым", "uk": "Бюст прибуває до кімнати першим"}},
-  {"id": "body_butt", "pack": "common", "tone": "adult", "chaos": 0, "tags": ["morale"], "name": {"ru": "Ягодицы, о которых слагают тосты", "uk": "Сідниці, про які складають тости"}}
+  {"id": "body_butt", "pack": "common", "tone": "adult", "chaos": 0, "tags": ["morale"], "name": {"ru": "Ягодицы, о которых слагают тосты", "uk": "Сідниці, про які складають тости"}},
+  {"id": "body_z_pale", "pack": "zombie", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Бледное, все на всякий случай здороваются первыми", "uk": "Бліда, усі про всяк випадок вітаються першими"}},
+  {"id": "body_z_stitched", "pack": "zombie", "tone": "family", "chaos": 0, "tags": ["craft"], "name": {"ru": "Сшитое аккуратно, хирург гордится", "uk": "Зшита акуратно, хірург пишається"}},
+  {"id": "body_z_tasty", "pack": "zombie", "tone": "dark", "chaos": 0, "tags": ["panic"], "name": {"ru": "Упитанное, зомби оборачиваются", "uk": "Угодована, зомбі озираються"}},
+  {"id": "body_z_runner", "pack": "zombie", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Сухое тело бегуна от орды", "uk": "Суха статура втікача від орди"}},
+  {"id": "body_s_floaty", "pack": "space", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Привыкло висеть, стоит с трудом", "uk": "Звикла висіти, стоїть насилу"}},
+  {"id": "body_s_compact", "pack": "space", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Компактное, проходит в шлюз без записи", "uk": "Компактна, проходить у шлюз без запису"}},
+  {"id": "body_s_glass", "pack": "space", "tone": "family", "chaos": 0, "tags": ["burden"], "name": {"ru": "Хрупкое, на упаковке написано «не кантовать»", "uk": "Крихка, на пакованні написано «не кантувати»"}},
+  {"id": "body_s_green", "pack": "space", "tone": "family", "chaos": 2, "tags": ["science"], "name": {"ru": "С зеленоватым оттенком и без объяснений", "uk": "Із зеленкуватим відтінком і без пояснень"}},
+  {"id": "body_f_troll", "pack": "fantasy", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Тролль в хорошем костюме", "uk": "Троль у гарному костюмі"}},
+  {"id": "body_f_fairybody", "pack": "fantasy", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Как у феи, но без крыльев и терпения", "uk": "Як у феї, але без крил і терпіння"}},
+  {"id": "body_f_centaur", "pack": "fantasy", "tone": "family", "chaos": 2, "tags": ["strength"], "name": {"ru": "Ниже пояса лошадь, просит не ездить", "uk": "Нижче пояса кінь, просить не їздити"}},
+  {"id": "body_f_orc", "pack": "fantasy", "tone": "family", "chaos": 0, "tags": ["strength", "defense"], "name": {"ru": "Орочье, но с хорошей осанкой", "uk": "Орча, але з гарною поставою"}},
+  {"id": "body_d_spine", "pack": "dino", "tone": "family", "chaos": 0, "tags": ["strength", "defense"], "name": {"ru": "Спина в шрамах, каждый с историей", "uk": "Спина в шрамах, кожен з історією"}},
+  {"id": "body_d_climber", "pack": "dino", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Цепкое, спит на деревьях", "uk": "Чіпка, спить на деревах"}},
+  {"id": "body_d_raptor", "pack": "dino", "tone": "family", "chaos": 0, "tags": ["strength"], "name": {"ru": "Быстрое, поворачивает голову раньше тела", "uk": "Швидка, повертає голову раніше за тіло"}},
+  {"id": "body_d_teenbody", "pack": "dino", "tone": "family", "chaos": 0, "tags": [], "name": {"ru": "Подростковое, ноги выросли первыми", "uk": "Підліткова, ноги виросли першими"}}
 ]
