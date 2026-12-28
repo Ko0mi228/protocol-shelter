@@ -1,0 +1,7 @@
+# Версии закреплены: egg Pterodactyl запускает pip install -U при каждом старте.
+fastapi==0.170.1
+uvicorn==0.58.0
+websockets==17.4
+aiomysql==0.3.2
+python-dotenv==1.2.5
+tzdata>=2025.1

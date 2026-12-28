@@ -1,0 +1,170 @@
+:root {
+  color-scheme: dark;
+  --wall: #121a1b;
+  --panel: #1c2829;
+  --seam: #33474a;
+  --paper: #ece6d6;
+  --dust: #a3b1ae;
+  --signal: #f2c230;
+  --signal-ink: #1b1703;
+  --good: #7fd1a0;
+  --bad: #ff8066;
+  --display: "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif;
+  --body: "Golos Text Variable", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--wall);
+  color: var(--paper);
+  font: 400 1rem/1.5 var(--body);
+}
+
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1rem;
+}
+
+.page {
+  width: min(100%, 36rem);
+  margin: 0 auto;
+  padding: 1rem 1rem 3rem;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font: 800 clamp(2.75rem, 13vw, 4.5rem) / 0.92 var(--display);
+  text-wrap: balance;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+.lead {
+  font-size: 1.15rem;
+}
+
+.muted {
+  color: var(--dust);
+}
+
+.address {
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: var(--signal);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.5rem 1.25rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--signal);
+  color: var(--signal-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+
+.lang {
+  display: flex;
+  border: 1px solid var(--seam);
+  border-radius: 0.375rem;
+  overflow: hidden;
+}
+
+.lang button {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--dust);
+}
+
+.lang button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.lang button:focus-visible {
+  outline-offset: -3px;
+}
+
+.checks {
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+  background: var(--panel);
+  border-radius: 0.5rem;
+}
+
+.checks li {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+}
+
+.checks li + li {
+  border-top: 1px solid var(--seam);
+}
+
+.checks strong,
+.checks span {
+  display: block;
+}
+
+.checks li div span {
+  color: var(--dust);
+  font-variant-numeric: tabular-nums;
+}
+
+.lamp {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  border: 2px solid var(--dust);
+}
+
+[data-state="ok"] .lamp {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+[data-state="fail"] .lamp {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+
+.checks [data-state="fail"] div span {
+  color: var(--bad);
+}

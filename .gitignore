@@ -1,0 +1,20 @@
+# секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.local/
+.cache/
+
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
