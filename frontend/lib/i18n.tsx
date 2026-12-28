@@ -1,11 +1,20 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { messages, type Lang, type MessageKey } from "./messages";
+import { messages, type Lang, type MessageKey, type PluralKey } from "./messages";
 
 const STORAGE_KEY = "shelter.lang";
 
-type I18n = { lang: Lang; setLang: (lang: Lang) => void; t: (key: MessageKey) => string };
+type Params = Record<string, string | number>;
+type I18n = {
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (key: MessageKey, params?: Params) => string;
+  /** Число со словом в нужной форме: «1 игрок», «3 игрока», «5 игроков» */
+  count: (key: PluralKey, n: number) => string;
+  /** Текст ошибки сервера по её коду */
+  error: (code: string) => string;
+};
 const Context = createContext<I18n | null>(null);
 
 function readLang(): Lang {
@@ -36,7 +45,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  return <Context value={{ lang, setLang, t: (key) => messages[lang][key] }}>{children}</Context>;
+  const t = (key: MessageKey, params: Params = {}) =>
+    messages[lang][key].replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? ""));
+  const count = (key: PluralKey, n: number) => {
+    const form = new Intl.PluralRules(lang).select(n);
+    return t(`${key}_${form === "one" || form === "few" ? form : "many"}`, { n });
+  };
+  const error = (code: string) =>
+    t(`err_${code}` in messages.ru ? (`err_${code}` as MessageKey) : "err_unknown");
+
+  return <Context value={{ lang, setLang, t, count, error }}>{children}</Context>;
 }
 
 export function useI18n(): I18n {

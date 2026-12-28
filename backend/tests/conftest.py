@@ -77,7 +77,12 @@ def run_server(env, tmp_path):
             time.sleep(0.1)
         raise AssertionError(Path(log.name).read_text())
 
+    def stop_all():
+        while processes:
+            process = processes.pop()
+            process.terminate()
+            process.wait(10)
+
+    start.stop_all = stop_all
     yield start
-    for process in processes:
-        process.terminate()
-        process.wait(10)
+    stop_all()

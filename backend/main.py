@@ -38,6 +38,7 @@ def main() -> int:
         server_header=False,
         access_log=False,
         log_config=None,
+        timeout_graceful_shutdown=5,
     )
     return 0
 
