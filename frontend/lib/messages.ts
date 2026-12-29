@@ -2,6 +2,7 @@ export type Lang = "ru" | "uk";
 
 const ru = {
   language: "Язык",
+  sound: "Звук",
   title: "Протокол: Убежище",
   homeLead: "Мест в бункере меньше, чем желающих. Убеди остальных, что без тебя не выжить.",
   openDiag: "Проверить связь",
@@ -505,6 +506,7 @@ export type PluralKey = MessageKey extends infer K ? (K extends `${infer Base}_o
 
 const uk: Record<MessageKey, string> = {
   language: "Мова",
+  sound: "Звук",
   title: "Протокол: Укриття",
   homeLead: "Місць у бункері менше, ніж охочих. Переконай решту, що без тебе не вижити.",
   openDiag: "Перевірити зв’язок",

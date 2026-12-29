@@ -29,7 +29,7 @@ def main() -> int:
         return 1
 
     mode = "HTTPS (свой сертификат)" if settings.ssl_certfile else "HTTP (HTTPS даёт прокси)"
-    print(f"Режим: {mode}. Разрешённые адреса: {', '.join(sorted(settings.allowed_origins))}")
+    print(f"Режим: {mode}. Разрешённые адреса: {', '.join(sorted(settings.allowed_origins))}", flush=True)
     # Состояние партий живёт в памяти, поэтому процесс всегда один.
     uvicorn.run(
         app,

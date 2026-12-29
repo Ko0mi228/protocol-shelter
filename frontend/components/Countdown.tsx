@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import { play } from "@/lib/sound";
 import type { Timer } from "@/lib/types";
 
 /** Сервер шлёт остаток секунд, а не время: часы на телефонах часто врут. */
@@ -13,7 +14,14 @@ export function Countdown({ timer }: { timer: Timer }) {
     setLeft(timer.left);
     if (timer.paused) return;
     const end = performance.now() + timer.left * 1000;
-    const tick = setInterval(() => setLeft(Math.max(0, (end - performance.now()) / 1000)), 250);
+    let before = timer.left;
+    const tick = setInterval(() => {
+      const now = Math.max(0, (end - performance.now()) / 1000);
+      if (before > 10 && now <= 10) play("hurry");
+      if (before > 0 && now === 0) play("time");
+      before = now;
+      setLeft(now);
+    }, 250);
     return () => clearInterval(tick);
   }, [timer]);
 

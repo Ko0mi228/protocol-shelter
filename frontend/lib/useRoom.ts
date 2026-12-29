@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { wsUrl } from "./api";
+import { cueFor } from "./cues";
+import { play } from "./sound";
 import type { CardTexts, RoomState, Session } from "./types";
 
 export type Ended = "bad_token" | "removed" | "room_gone" | "other_tab";
@@ -27,6 +29,7 @@ export function useRoom(session: Session | null) {
   const socket = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, Reply>());
   const nextId = useRef(1);
+  const heard = useRef<RoomState | null>(null);
 
   const { code, token } = session ?? {};
 
@@ -42,6 +45,7 @@ export function useRoom(session: Session | null) {
 
     setState(null);
     setEnded(null);
+    heard.current = null;
 
     const failPending = () => {
       pending.current.forEach((reply) => reply("connection_lost"));
@@ -94,12 +98,17 @@ export function useRoom(session: Session | null) {
         if (message.type === "cards") {
           setCards((old) => ({ ...old, ...message.cards }));
         } else if (message.type === "state") {
-          if (socket.current !== current) {
+          const resumed = socket.current !== current;
+          if (resumed) {
             socket.current = current;
             failures = 0;
             ping = setInterval(checkAlive, PING_EVERY);
             setOnline(true);
           }
+          // После обрыва связи тоже молчим: игрок и так увидит, что пропустил
+          const cue = resumed ? null : cueFor(heard.current, message.state);
+          if (cue) play(cue);
+          heard.current = message.state;
           setState(message.state);
         } else if (message.type === "ack" || message.type === "error") {
           pending.current.get(message.id)?.(message.type === "ack" ? null : message.code);
